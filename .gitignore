@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+
+# Archivos con secretos y variables de entorno
+.env
+.env.*
+!.env.example
