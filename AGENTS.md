@@ -26,8 +26,9 @@ La estructura podrá ampliarse según avance el desarrollo.
 - `npm run dev`: inicia el servidor de desarrollo.
 - `npm run build`: comprueba los tipos de TypeScript y genera la versión de producción.
 - `npm run preview`: permite previsualizar la versión de producción.
+- `npm run captura`: abre el juego en Chromium (headless) y guarda una captura en `capturas/captura.png`.
 
-Los comandos de captura y despliegue se documentarán cuando estén implementados.
+El comando de despliegue se documentará cuando esté implementado.
 
 ## 4. Lo que no se debe modificar sin autorización
 
