@@ -1,20 +1,20 @@
 import './style.css';
 import { crearEscena } from './mundo/escena';
+import { iniciarBucle } from './nucleo/bucle';
 
 // Epic Survival — punto de entrada.
-// En este paso solo se monta la escena 3D inicial. El bucle de
-// ejecución (render por fotograma + actualización de OrbitControls)
-// se implementará en el siguiente paso.
+// Se crea la escena y se arranca el bucle de ejecución: la lógica
+// avanza a pasos fijos de 1/60 s y el dibujo se realiza una vez por
+// fotograma (ver src/nucleo/bucle.ts).
 
-const { scene, camera, renderer, controls } = crearEscena();
+const escena = crearEscena();
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (app === null) {
   throw new Error('No se encontró el contenedor #app en el documento.');
 }
-app.appendChild(renderer.domElement);
+app.appendChild(escena.renderer.domElement);
 
-// Render estático de comprobación; el bucle de animación aún no existe.
-renderer.render(scene, camera);
+const bucle = iniciarBucle(escena);
 
-console.log('Epic Survival — escena 3D inicial lista.', { scene, camera, controls });
+console.log('Epic Survival — bucle de ejecución iniciado.', { escena, bucle });

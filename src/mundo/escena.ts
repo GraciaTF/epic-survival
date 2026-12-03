@@ -7,6 +7,8 @@ export interface Escena {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   controls: OrbitControls;
+  /** Cubo de demostración; lo usa el bucle para animarlo. */
+  cubo: THREE.Mesh;
 }
 
 /**
@@ -84,5 +86,5 @@ export function crearEscena(): Escena {
   controls.enableDamping = true;
   controls.update();
 
-  return { scene, camera, renderer, controls };
+  return { scene, camera, renderer, controls, cubo };
 }
