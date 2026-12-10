@@ -38,7 +38,27 @@ Cada jugador comienza con 3 vidas.
 [Pendiente de definir los objetos protectores y las trampas, así como sus efectos].
 
 ### 3.5. Peligros y catástrofes
-[Pendiente de definir los peligros, su funcionamiento y sus efectos sobre los personajes].
+Durante las partidas pueden producirse diferentes acontecimientos que ponen en peligro la supervivencia de los jugadores.
+Se distinguen tres tipos de peligros:
+- Catástrofes naturales: fenómenos como tornados, inundaciones o terremotos.
+- Peligros propios del escenario: elementos o acontecimientos relacionados con el entorno del mapa.
+- Criaturas: animales u otros seres que pueden atacar a los jugadores.
+
+Los peligros pueden contar con avisos previos para que los jugadores tengan la oportunidad de reaccionar y buscar protección.
+Algunos ejemplos de avisos son:
+- Una sombra que indica que un árbol está a punto de caer.
+- Grietas que advierten de que un puente está a punto de romperse.
+- Las trampas colocadas por otros jugadores constituyen un peligro diferente, ya que no cuentan necesariamente con avisos previos.
+
+Peligros previstos para el mapa 1: Jungla
+- Tsunami: una gran ola alcanza una parte de la isla. Los jugadores que se encuentren en la zona afectada mueren.
+- Terremoto: provoca la caída de varios árboles, que pueden golpear a los jugadores.
+- Tornado: se desplaza por el escenario y puede arrastrar a los jugadores que alcanza.
+- Tormenta y círculo de fuego: durante una tormenta aparece temporalmente una zona circular de fuego. Los jugadores atrapados en ella mueren.
+- Serpiente gigante: una criatura que puede engullir a un jugador entero.
+
+El funcionamiento concreto, los avisos, la duración y los efectos de cada peligro se definirán durante el desarrollo.
+El sistema general de vidas se mantiene: cada jugador comienza con tres vidas y los peligros pueden provocar su pérdida.
 
 ### 3.6. Condiciones de victoria y derrota
 Gana el último jugador que conserve al menos una vida. Los demás jugadores quedan eliminados cuando agotan sus vidas.

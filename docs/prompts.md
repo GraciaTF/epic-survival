@@ -87,3 +87,130 @@ Antes de modificar nada:
 3. Explica cómo se ejecutará la herramienta y cómo podrá el agente consultar la captura.
 
 No modifiques todavía ningún archivo ni instales dependencias. Espera mi confirmación. 
+
+### Paso 7. (opcional) Publicación en GitHub Pages
+Quiero publicar la versión actual de mi videojuego Epic Survival en GitHub Pages.
+
+Primero, revisa el estado actual del proyecto y comprueba:
+
+1. Que el repositorio está correctamente conectado con GitHub.
+2. Cuál es la rama principal.
+3. Que el proyecto compila correctamente con Vite.
+4. Qué configuración necesita GitHub Pages para publicar el juego.
+
+Después, propón cómo configurar GitHub Actions para que el juego se publique automáticamente en GitHub Pages.
+
+No modifiques ningún archivo todavía, no hagas commits ni pushes y no ejecutes ningún despliegue.
+
+Explícame qué has comprobado y qué cambios propones antes de continuar.
+
+
+
+## Sesión 2
+
+### Paso 1. El escenario, en Blender y por guión
+//He usado un prompt muy largo porque la parte del escenario es una parte fundamental para el jeugo y no la había detallado en diseno.md:
+
+Vamos a comenzar a construir el primer escenario de nuestro videojuego, Epic Survival, utilizando Blender mediante un script de Python (`bpy` y, si es necesario, `bmesh`).
+
+Antes de modificar nada
+
+- Revisa `docs/diseno.md` para conocer el diseño general del videojuego.
+- Inspecciona la estructura actual del proyecto y la escena existente en Three.js.
+- Comprueba si hay scripts o herramientas de Blender ya creados.
+- Respeta la arquitectura y las convenciones existentes.
+- No modifiques archivos que no sean necesarios para este paso.
+
+Escenario que queremos construir
+
+El mapa 1 será una isla selvática:
+
+- Isla de forma irregular, rodeada de agua.
+- Terreno mayoritariamente llano, sin grandes pendientes.
+- Algún pequeño desnivel o colina y quizá un acantilado en una parte de la costa.
+- Un río serpenteante que recorra la isla.
+- Un puente que permita cruzar el río.
+- Muchísima vegetación: árboles altos, troncos gruesos, raíces, helechos, arbustos y maleza.
+- Pocos caminos despejados y algunos claros pequeños.
+- Rocas repartidas por el escenario.
+- Una vegetación densa que haga que la mayor parte de la isla tenga aspecto salvaje y natural.
+
+El estilo visual será 3D estilizado, tipo low-poly, pero con suficiente variedad para que la selva no parezca repetitiva.
+
+Elementos que debemos mantener independientes
+
+Deja los objetos organizados para poder identificarlos y trabajar con ellos posteriormente:
+
+- Árboles decorativos.
+- Algunos árboles especiales que podrán caer durante un terremoto u otro evento.
+- Puente, que podrá romperse.
+- Rocas y otros obstáculos.
+- Vegetación decorativa.
+- Terreno, río y costa.
+
+Los objetos que puedan tener comportamientos propios deben conservarse como objetos independientes. No unas entre sí los árboles que podrán caer ni las partes del puente que puedan necesitar romperse.
+
+Todavía no implementes las físicas ni los comportamientos de estos elementos.
+
+4. Script y exportación
+
+Crea el script:
+
+`herramientas/blender/jungla.py`
+
+Debe generar el escenario y exportarlo a:
+
+`public/modelos/jungla.glb`
+
+Requisitos:
+
+- Define las dimensiones y parámetros principales mediante constantes al principio del script.
+- Organiza el código en funciones para facilitar futuras modificaciones.
+- Evita depender de operaciones manuales con el ratón.
+- Utiliza geometría low-poly y controla el número de triángulos y objetos.
+- Crea una estructura que permita modificar posteriormente la distribución de los elementos.
+- Si es posible, deja agrupada la vegetación puramente decorativa para facilitar su optimización posterior.
+
+Límites de este paso
+
+En este primer paso céntrate exclusivamente en construir la geometría del escenario y exportarla.
+
+No implementes todavía:
+- La carga del GLB desde Three.js.
+- Las propiedades personalizadas `colision` y `tipo`.
+- Las físicas con Rapier.
+- Los eventos meteorológicos.
+- La lógica de caída de árboles o rotura del puente.
+- Las texturas procedurales, el cielo ni la iluminación definitiva.
+
+Todo eso corresponde a pasos posteriores de la sesión.
+
+Comprobaciones
+
+Al terminar:
+
+1. Comprueba que el script genera correctamente el GLB, si Blender está disponible en el entorno.
+2. Informa del tamaño del archivo exportado.
+3. Informa del número aproximado de objetos y triángulos.
+4. Indica qué elementos del escenario se han creado.
+5. Explica cómo ejecutar de nuevo el script para regenerar el escenario.
+6. Ejecuta las comprobaciones que sean posibles sin modificar innecesariamente el proyecto.
+
+No hagas commits ni pushes. Los haré yo manualmente.
+
+Si encuentras algún problema de arquitectura o una limitación técnica importante, explícala antes de tomar decisiones que cambien el diseño del proyecto.
+
+//Cuando termina, le pido:
+Quiero revisar visualmente el escenario de la jungla antes de dar por terminado el paso 1.
+
+Muéstrame las cuatro imágenes de revisión que has generado:
+- revision_panoramica.png
+- revision_cenital.png
+- revision_puente.png
+- revision_desembocadura.png
+
+Están en la carpeta temporal de Windows (%TEMP%).
+
+Si puedes, adjúntalas directamente en la conversación para que pueda verlas. Si no, cópialas a una carpeta del proyecto, por ejemplo `docs/imagenes_revision/`, y dime dónde están.
+
+No modifiques el escenario, no regeneres el GLB y no hagas commits ni pushes. Solo quiero visualizar las imágenes.
