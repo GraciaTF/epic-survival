@@ -214,3 +214,96 @@ Están en la carpeta temporal de Windows (%TEMP%).
 Si puedes, adjúntalas directamente en la conversación para que pueda verlas. Si no, cópialas a una carpeta del proyecto, por ejemplo `docs/imagenes_revision/`, y dime dónde están.
 
 No modifiques el escenario, no regeneres el GLB y no hagas commits ni pushes. Solo quiero visualizar las imágenes.
+
+### Paso 2. Un convenio para hablar con el juego
+Paso 2 de la sesión 2 de Epic Survival. Ya tenemos creado el escenario de la jungla con el script `herramientas/blender/jungla.py` y exportado el modelo `public/modelos/jungla.glb`.
+
+Ahora quiero preparar el convenio de propiedades personalizadas que llevarán los objetos de Blender para que Three.js pueda leerlas después en `userData`.
+Las propiedades serán `colision`, `tipo` y `altura`.
+
+He pensado lo siguiente:
+
+- Los árboles decorativos no podrán caer, pero sus troncos sí tendrán colisión para que el jugador no pueda atravesarlos. Las copas y las ramas no tendrán colisión.
+- Hay 8 árboles que podrán caer. Queremos que el juego seleccione aleatoriamente cuáles pueden caer en cada partida.
+- Las rocas y el puente tendrán colisión.
+- El agua y la vegetación pequeña no tendrán colisión.
+- El terreno tendrá colisión.
+
+Quiero que revises cómo está organizado actualmente el escenario y el script de Blender y me hagas una propuesta de cómo asignar estas propiedades a los objetos.
+
+También quiero que me expliques qué sentido tendría darle a la propiedad `altura`, qué valores podríamos utilizar y cómo exportar correctamente estas propiedades al GLB para que lleguen a Three.js.
+
+Ten en cuenta que los árboles decorativos están agrupados y no quiero complicar innecesariamente el escenario ni tener que reconstruirlo.
+
+De momento no modifiques ningún archivo ni regeneres el modelo. Solo quiero que estudies lo que tenemos y me propongas cómo hacerlo, explicándomelo de forma que pueda entenderlo.
+
+// Prompt para que lo ejecute:
+He revisado tu propuesta.
+Quiero que ahora implementes el convenio de propiedades personalizadas en `herramientas/blender/jungla.py` y regeneres `public/modelos/jungla.glb`.
+Las propiedades serán `colision`, `tipo` y `altura`, y deben exportarse como extras para que Three.js las reciba en `userData`. Recuerda activar `export_extras=True` en el exportador.
+
+Importante:
+- El terreno tendrá colisión y tipo "terreno".
+- El agua del río y del mar no tendrá colisión y tendrá tipo "agua".
+- Los árboles decorativos tendrán colisión únicamente en sus troncos. Las copas, hojas y ramas no tendrán colisión. Utiliza la solución A que propusiste: distinguir las partes mediante el material "tronco", sin reconstruir los árboles.
+- Los ocho árboles candidatos a caer tendrán colisión, tipo "arbol_caidible" y altura de colisión de 3 metros.
+- En cada partida se seleccionarán aleatoriamente entre 3 y 4 de esos ocho árboles. Esta selección corresponderá a la lógica del juego en Three.js, no a Blender. No implementes todavía esa lógica.
+- Las seis rocas grandes tendrán colisión y tipo "roca". Su altura será la altura real de cada roca.
+- Las rocas decorativas pequeñas no tendrán colisión.
+- Los tramos y apoyos del puente tendrán colisión y tipo "puente". Para la propiedad altura utiliza la dimensión vertical de cada pieza, no la altura a la que está situada.
+- Los arbustos, helechos, maleza, raíces y troncos caídos decorativos no tendrán colisión y tendrán tipo "vegetacion".
+
+La propiedad `altura` representará siempre la altura del sólido de colisión, expresada en metros. Cuando no haya colisión, su valor será 0. Para el terreno, cuya colisión será la propia geometría, también será 0.
+La altura de referencia del personaje será aproximadamente 1,8 metros. Mantenemos provisionalmente los 3 metros de colisión para los troncos de los árboles.
+Ten en cuenta que los troncos caídos decorativos NO son lo mismo que los árboles que caen durante un terremoto: los primeros no tienen colisión y los segundos sí.
+Antes de modificar nada, revisa de nuevo el script y aplica los cambios mínimos necesarios. Es importante conservar la geometría, los materiales, las posiciones y la distribución actuales.
+
+Después regenera el GLB y comprueba:
+1. Que todos los objetos tienen las tres propiedades.
+2. Que las propiedades se exportan correctamente mediante extras.
+3. Que Three.js las recibe en `userData` utilizando el GLTFLoader real del proyecto.
+4. Que los troncos de los árboles decorativos se pueden distinguir de las copas por su material.
+5. Que los ocho árboles candidatos siguen siendo objetos independientes.
+6. Que la geometría y el número de objetos no han cambiado innecesariamente.
+7. Que `npm run build` sigue funcionando.
+
+No implementes todavía físicas con Rapier, caída de árboles, rotura del puente ni lógica de selección aleatoria en Three.js. Eso lo haremos en pasos posteriores.
+No hagas commits ni pushes.
+Cuando termines, explícame qué archivos has modificado, qué propiedades has asignado y qué comprobaciones has realizado. Si encuentras algún problema con estas decisiones, consúltamelo antes de cambiar el diseño.
+
+
+### Paso 3. La carga del GLB
+Vamos con la parte de cargar los escenarios GLB desde Three.js.
+Antes de modificar nada, revisa la estructura actual del proyecto, especialmente cómo estamos creando la escena de Three.js, qué cargadores utilizamos y cómo está organizado el código de `src`.
+Quiero que implementes un sistema común para cargar escenarios, no uno exclusivo de la jungla. Más adelante tendremos varios mapas y quiero poder reutilizar el mismo cargador para todos.
+
+Para este paso necesito:
+1. Cargar el archivo `public/modelos/jungla.glb` mediante `GLTFLoader` e integrarlo en la escena actual.
+2. Mantener los materiales del modelo y comprobar que se visualizan correctamente.
+3. Activar la posibilidad de proyectar y recibir sombras en los elementos que corresponda.
+4. Recorrer los objetos cargados y recuperar sus propiedades personalizadas mediante `userData`: `colision`, `tipo` y `altura`.
+5. Poder identificar los elementos del escenario por sus propiedades, sin buscar objetos por sus nombres internos de Blender.
+6. Preparar el sistema para que pueda cargar otros escenarios GLB en el futuro, sin duplicar la lógica.
+
+Quiero que el cargador permita acceder al modelo cargado y a la información de sus elementos para poder utilizarla posteriormente en el juego.
+
+De momento vamos a trabajar únicamente con los elementos básicos del escenario: terreno, agua, árboles, rocas, puente y vegetación.
+
+No implementes todavía:
+- Física ni colisiones reales con Rapier.
+- Caída de árboles ni rotura del puente.
+- Tornados, tsunamis, terremotos ni otros peligros.
+- Trampas ni objetos recogibles o protectores.
+- Comportamientos especiales de los elementos.
+
+Tampoco crees todavía los sistemas de aparición de jugadores si el modelo no contiene puntos de aparición. Comprueba si ya existen marcas para ello y, si no existen, explícame qué habría que añadir más adelante.
+Ten en cuenta que el código debe seguir siendo TypeScript estricto y respetar la organización y el estilo que ya tiene el proyecto. No crees archivos duplicados ni modifiques partes que no sean necesarias para este paso.
+
+Al terminar:
+- Comprueba que el escenario se carga correctamente.
+- Verifica que las propiedades de `userData` se recuperan correctamente.
+- Ejecuta `npm run build` y corrige los errores que puedan aparecer.
+- Explícame qué archivos has creado o modificado y qué hace cada uno.
+- Indícame cómo has comprobado que funciona y qué queda pendiente.
+
+No hagas commits ni pushes. Eso lo haré yo.

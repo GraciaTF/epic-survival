@@ -6,8 +6,8 @@ import type { Escena } from '../mundo/escena';
  * - Lógica a paso fijo (1/60 s): el estado del juego solo cambia en
  *   incrementos iguales de tiempo. Así el resultado es determinista
  *   (mismas entradas -> mismos resultados) e independiente de los FPS:
- *   el cubo, por ejemplo, gira a la misma velocidad real a 30, 60 o
- *   144 FPS. Si la lógica usara el tiempo transcurrido real de cada
+ *   un personaje, por ejemplo, recorre la misma distancia real a 30, 60
+ *   o 144 FPS. Si la lógica usara el tiempo transcurrido real de cada
  *   fotograma, en un equipo lento el juego iría más despacio y en uno
  *   rápido más deprisa.
  *
@@ -21,9 +21,6 @@ import type { Escena } from '../mundo/escena';
 
 /** Duración de cada paso fijo de lógica: 1/60 de segundo. */
 export const PASO_SEGUNDOS = 1 / 60;
-
-/** Velocidad de giro del cubo de demostración (radianes por segundo). */
-const VELOCIDAD_ROTACION_CUBO = 1;
 
 /** Duración máxima admitida para un fotograma (segundos). */
 const DURACION_MAXIMA_FOTOGRAMA = 0.25;
@@ -42,7 +39,7 @@ export interface Bucle {
  * realiza una sola vez por fotograma.
  */
 export function iniciarBucle(escena: Escena): Bucle {
-  const { scene, camera, renderer, controls, cubo } = escena;
+  const { scene, camera, renderer, controls } = escena;
 
   // --- Contador de FPS (mide la frecuencia de dibujo) ---
   const contadorFps = document.createElement('div');
@@ -65,10 +62,14 @@ export function iniciarBucle(escena: Escena): Bucle {
   let fotogramasDibujados = 0;
   let tiempoUltimoContador = performance.now();
 
-  /** Avanza la lógica del juego un paso fijo de tiempo. */
-  function actualizar(paso: number): void {
-    // Demostración: el cubo gira a velocidad constante (radianes/s * s).
-    cubo.rotation.y += VELOCIDAD_ROTACION_CUBO * paso;
+  /**
+   * Avanza la lógica del juego un paso fijo de tiempo.
+   *
+   * Todavía no hay lógica que actualizar: aquí irán el movimiento de
+   * los personajes, los peligros y las colisiones en pasos posteriores.
+   */
+  function actualizar(_paso: number): void {
+    // Reservado para la lógica del juego.
   }
 
   function fotograma(tiempoActual: number): void {
