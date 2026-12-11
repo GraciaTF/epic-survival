@@ -130,6 +130,44 @@ COLORES = {
     "madera": (0.48, 0.32, 0.18, 1.0),
 }
 
+# --- Propiedades personalizadas (llegan a Three.js en `userData`) ---
+# Se exportan al GLB con export_extras=True. Significado de cada campo:
+#   colision : True si el objeto bloquea al personaje.
+#   tipo     : categoría del objeto para la lógica del juego.
+#   altura   : altura del sólido de colisión en metros. Es 0 cuando no
+#              hay colisión y también en el terreno, cuya colisión es la
+#              propia geometría. None significa "medir la caja envolvente".
+#
+# En los árboles solo colisiona el tronco: las copas (hoja_1, hoja_2 y
+# hoja_3) no. Three.js distingue cada parte por el material, así que no
+# hace falta dividir los árboles en varios objetos. La altura de colisión
+# del tronco es provisional: la copa más baja empieza a unos 3,2 m y la
+# altura de referencia del personaje es de 1,8 m.
+ALTURA_COLISION_ARBOL = 3.0
+
+# Objetos con nombre fijo: (colision, tipo, altura).
+PROPIEDADES: dict[str, tuple[bool, str, float | None]] = {
+    "terreno": (True, "terreno", 0.0),
+    "agua_mar": (False, "agua", 0.0),
+    "agua_rio": (False, "agua", 0.0),
+    "arboles_decorativos": (True, "arbol", ALTURA_COLISION_ARBOL),
+    "rocas_decorativas": (False, "roca", 0.0),
+    "helechos_decorativos": (False, "vegetacion", 0.0),
+    "arbustos_decorativos": (False, "vegetacion", 0.0),
+    "maleza_decorativa": (False, "vegetacion", 0.0),
+    "raices_decorativas": (False, "vegetacion", 0.0),
+    # Troncos caídos: decoración sin colisión. No confundir con los
+    # árboles caíbles, que sí colisionan.
+    "troncos_decorativos": (False, "vegetacion", 0.0),
+}
+
+# Objetos generados en bucle: (prefijo del nombre, colision, tipo, altura).
+PROPIEDADES_PREFIJO: tuple[tuple[str, bool, str, float | None], ...] = (
+    ("arbol_caidible_", True, "arbol_caidible", ALTURA_COLISION_ARBOL),
+    ("roca_obstaculo_", True, "roca", None),   # la altura real de cada roca
+    ("puente_", True, "puente", None),         # el grosor vertical de la pieza
+)
+
 
 # =====================================================================
 # 2. UTILIDADES MATEMÁTICAS
@@ -1198,6 +1236,48 @@ def ensamblar(rng: random.Random) -> dict[str, object]:
     }
 
 
+def altura_caja(objeto: bpy.types.Object) -> float:
+    """Dimensión vertical (eje Z de Blender) de la malla del objeto.
+
+    Se usa como altura del sólido: en las rocas es su altura real y en
+    las piezas del puente, el grosor vertical de la pieza (no la altura
+    a la que está situada).
+    """
+    vertices = objeto.data.vertices
+    if not vertices:
+        return 0.0
+    z_min = min(vertice.co.z for vertice in vertices)
+    z_max = max(vertice.co.z for vertice in vertices)
+    return z_max - z_min
+
+
+def asignar_propiedades() -> None:
+    """Marca todos los objetos con colision, tipo y altura.
+
+    Estas propiedades personalizadas de Blender se exportan al GLB con
+    export_extras=True y Three.js las recibe en object.userData. Si un
+    objeto nuevo no tiene regla definida, el script falla en lugar de
+    exportarlo sin propiedades.
+    """
+    for objeto in bpy.data.objects:
+        if objeto.type != "MESH":
+            continue
+        datos = PROPIEDADES.get(objeto.name)
+        if datos is None:
+            for prefijo, colision, tipo, altura in PROPIEDADES_PREFIJO:
+                if objeto.name.startswith(prefijo):
+                    datos = (colision, tipo, altura)
+                    break
+        if datos is None:
+            raise ValueError(f"Objeto sin propiedades definidas: {objeto.name}")
+        colision, tipo, altura = datos
+        if altura is None:
+            altura = altura_caja(objeto)
+        objeto["colision"] = colision
+        objeto["tipo"] = tipo
+        objeto["altura"] = round(altura, 3)
+
+
 def exportar(ruta: Path) -> None:
     """Exporta la escena completa a GLB."""
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -1211,6 +1291,8 @@ def exportar(ruta: Path) -> None:
         export_normals=True,
         export_texcoords=False,
         export_yup=True,
+        # Sin esto, las propiedades personalizadas no llegan al GLB.
+        export_extras=True,
     )
 
 
@@ -1240,7 +1322,14 @@ def informe(ruta: Path, recuentos: dict[str, object]) -> None:
     print("Objetos:")
     for objeto in sorted(objetos, key=lambda o: o.name):
         tris = len(objeto.data.loop_triangles)
-        print(f"  - {objeto.name:32s} {tris:7d} triángulos")
+        # Acceder a las tres propiedades obliga a que todas estén puestas.
+        colision = objeto["colision"]
+        tipo = objeto["tipo"]
+        altura = objeto["altura"]
+        print(
+            f"  - {objeto.name:32s} {tris:7d} triángulos"
+            f"   colision={str(colision):5s} tipo={tipo:16s} altura={altura}"
+        )
     print("=" * 62)
     print("")
 
@@ -1250,6 +1339,7 @@ def main() -> None:
     limpiar_escena()
     rng = random.Random(SEMILLA)
     recuentos = ensamblar(rng)
+    asignar_propiedades()
 
     # Recalcular triángulos antes del informe.
     for objeto in bpy.data.objects:
