@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { añadirCielo } from './cielo';
 import { cargarEscenario } from './escenario';
 import type { Escenario } from './escenario';
 import { aplicarTexturasEscenario } from './texturas';
@@ -73,6 +74,13 @@ export async function crearEscena(): Promise<Escena> {
   // de añadir el modelo a la escena.
   aplicarTexturasEscenario(escenario);
   scene.add(escenario.modelo);
+
+  // --- Cielo: cúpula con degradado, niebla ligera y 30 nubes (paso 5) ---
+  // La cámara entra en el grafo de la escena para poder llevar la
+  // cúpula como hija: así el cielo la rodea siempre, también cuando
+  // se aleja con los controles orbitales. Ajustes y detalle: cielo.ts.
+  scene.add(camera);
+  añadirCielo(scene, camera);
 
   // --- Controles orbitales (girar la cámara con el ratón) ---
   const controls = new OrbitControls(camera, renderer.domElement);

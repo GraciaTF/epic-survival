@@ -449,3 +449,160 @@ Después de los cambios:
 - Cualquier problema o limitación que siga existiendo.
 
 No hagas commits ni pushes. Buscamos un resultado natural y coherente con Epic Survival.
+
+### Paso 5 - Cielo y ambiente
+
+Vamos a desarrollar el Paso 5 de la sesión 2 del proyecto Epic Survival.
+El objetivo es incorporar una cúpula de cielo con degradado, niebla ambiental muy ligera y nubes instanciadas.
+Antes de modificar nada, analiza la estructura actual del proyecto y prepara una propuesta detallada de implementación.
+
+Quiero crear un cielo que rodee el escenario:
+- Una cúpula con un degradado de color.
+- La parte superior tendrá un tono más intenso.
+- El color se irá aclarando progresivamente hacia el horizonte.
+- El resultado debe encajar visualmente con el escenario de jungla actual.
+- No debe ocultar ni interferir con la iluminación existente.
+
+Añade niebla muy ligera. Quiero que el escenario siga viéndose con claridad y que la vegetación, los árboles y los elementos del mapa permanezcan visibles. Debe ser casi imperceptible,  que aporte una ligera integración visual entre el cielo y el escenario. NO debe reducir significativamente la visibilidad.
+Propón valores iniciales conservadores para poder ajustarlos posteriormente.
+
+Crea 30 nubes repartidas por el cielo:
+- Usa geometría y material compartidos.
+- Emplea `THREE.InstancedMesh`.
+- Las 30 nubes tendrán posiciones, escalas y orientaciones diferentes.
+- Estarán distribuidas de manera natural, sin formar una capa demasiado densa.
+- Todas las nubes compartirán una única llamada de dibujo para su geometría y material.
+- No crees 30 mallas independientes.
+
+Para la integración en el proyecto, analiza:
+- `src/mundo/escena.ts`
+- `src/mundo/escenario.ts`
+- `src/main.ts`
+- La configuración actual de cámara, iluminación y sombras.
+- La versión de Three.js y las características disponibles.
+
+La implementación deberá estar en un nuevo archivo:
+`src/mundo/cielo.ts`
+
+La integración deberá respetar la arquitectura actual y evitar modificaciones innecesarias.
+
+No modifiques:
+- El escenario GLB.
+- El script de Blender.
+- Las propiedades `userData`.
+- Las colisiones ni los tipos de elementos.
+- Las texturas procedurales del Paso 4.
+- La geometría del terreno.
+- El sistema actual de iluminación, salvo que sea imprescindible y se justifique.
+
+Haz algunas comprobaciones de rendimiento:
+- Número de llamadas de dibujo (`draw calls`).
+- Número de triángulos.
+- Que las 30 nubes se dibujan mediante una sola llamada.
+- Que el cielo y las nubes no generan problemas de rendimiento.
+- Que no aparecen errores en la consola.
+
+**No implementes nada todavía. No modifiques archivos.**
+
+Entrega un informe que incluya:
+
+1. Cómo está organizada actualmente la escena y dónde integrar el cielo.
+2. Propuesta técnica para construir la cúpula y su degradado.
+3. Propuesta de configuración de la niebla ligera.
+4. Diseño de las 30 nubes instanciadas.
+5. Cómo garantizar una única llamada de dibujo para las nubes.
+6. Qué archivosprobar las llamadas de dibujo y los triángulos.
+7. Posibles problemas de integración y cómo evitarlos.
+Espera mi aprobación antes de implementar cualquier cambio.
+No hagas commits ni pushes.
+
+
+// Me da su propuesta y le pido que implemente teniendo en cuenta algunos detalles:
+
+Implementa siguiendo el informe de análisis que ya has realizado.
+La propuesta está aprobada con los ajustes:
+
+-- Respecto al cielo:
+Crea `src/mundo/cielo.ts` e implementa una cúpula de cielo con degradado:
+- Parte superior de color azul más intenso: `#3A78C8`.
+- Horizonte de color azul muy claro: `#D6E6F2`.
+- Transición suave entre ambos colores.
+- El degradado debe depender de la dirección mundial, no de la posición de la cámara.
+- La cúpula debe rodear siempre la cámara, incluso cuando se aleje mucho con los controles orbitales.
+- No debe interferir con la iluminación, las sombras ni los objetos del escenario.
+Utiliza la solución técnica propuesta en el análisis, siempre que funcione correctamente con la versión actual de Three.js.
+
+--Respecto a la niebla:
+Añade niebla lineal muy ligera:
+- Color idéntico al horizonte de la cúpula: `#D6E6F2`.
+- Distancia inicial: `near = 150`, `far = 3500`.
+- No aumentes la intensidad de la niebla respecto a estos valores.
+- El escenario debe seguir viéndose con claridad.
+- La niebla debe servir únicamente para integrar ligeramente los elementos lejanos con el horizonte.
+Deja los valores configurables en `CONFIG_CIELO` para poder ajustarlos posteriormente.
+
+--Respecto a las nubes
+Implementa exactamente **30 nubes** mediante un único `THREE.InstancedMesh`.
+Requisitos:
+- Geometría compartida.
+- Material compartido.
+- Una sola llamada de dibujo para las 30 instancias.
+- Cada nube tendrá una posición, escala y orientación diferentes.
+- Utiliza una distribución determinista mediante una semilla, para que las posiciones sean reproducibles entre partidas y pruebas.
+- Las nubes deben repartirse tanto por encima de la isla como alrededor de ella.
+- No las concentres exclusivamente en el horizonte ni las coloques todas fuera de la isla.
+- Debe haber nubes visibles desde la vista inicial.
+- Evita una capa densa que oculte el cielo.
+- Mantén una altura suficiente para que no tapen árboles ni elementos del escenario.
+Puedes utilizar la geometría fusionada de varios icosaedros propuesta en el análisis, siempre que el resultado tenga una apariencia de nube reconocible y agradable.
+
+La implementación debe quedar organizada así:
+- Nuevo archivo: `src/mundo/cielo.ts`.
+- Modificación mínima de `src/mundo/escena.ts` para integrar el cielo.
+
+No modifiques otros archivos salvo que sea estrictamente necesario. Si necesitas hacerlo, explica primero el motivo.
+
+Respeta la arquitectura existente y utiliza tipos compatibles con TypeScript estricto.
+
+No modifiques:
+- `src/mundo/escenario.ts`.
+- `src/mundo/texturas.ts`.
+- `src/nucleo/bucle.ts`.
+- `src/main.ts`.
+- El modelo GLB.
+- El script de Blender.
+- Las propiedades `userData`.
+- Las colisiones ni los tipos de elementos.
+- La geometría del terreno.
+- La iluminación ni el sistema de sombras existentes.
+
+Al terminar:
+1. Ejecuta `npm run build`.
+2. Comprueba que no hay errores de TypeScript.
+3. Comprueba que no aparecen errores en la consola del navegador.
+4. Verifica que hay exactamente un `THREE.InstancedMesh` para las 30 nubes.
+5. Comprueba que ocultar las nubes reduce `renderer.info.render.calls` exactamente en una llamada.
+6. Comprueba que la cúpula no tapa el escenario ni deja aparecer el fondo oscuro al alejar la cámara.
+7. Comprueba visualmente el degradado, las nubes y la niebla desde distintos ángulos y distancias.
+8. Mide las llamadas de dibujo y los triángulos antes y después de incorporar el cielo.
+
+Compara los resultados con la línea base del análisis:
+- 79 llamadas de dibujo antes.
+- 99.068 triángulos antes.
+- Aproximadamente 81 llamadas de dibujo después.
+- Aproximadamente 112.000 triángulos después.
+
+Explica cualquier diferencia respecto a estas cifras.
+Si es posible, prepara capturas de la vista inicial, una vista desde arriba y una vista alejada para poder revisarlas.
+
+Cuando termines, entrega un informe que incluya:
+- Archivos creados y modificados.
+- Cómo funciona la cúpula y su degradado.
+- Configuración definitiva de la niebla.
+- Cómo se generan y distribuyen las 30 nubes.
+- Número real de llamadas de dibujo y triángulos.
+- Resultado de la compilación y las pruebas.
+- Capturas disponibles y sus ubicaciones.
+- Problemas encontrados y posibles limitaciones.
+
+Importante: no hagas commits ni pushes. Los cambios de Git los realizaré yo manualmente.
