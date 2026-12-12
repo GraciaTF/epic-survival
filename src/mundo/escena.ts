@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { añadirCielo } from './cielo';
 import { cargarEscenario } from './escenario';
+import { añadirEntorno } from './entorno';
 import type { Escenario } from './escenario';
 import { aplicarTexturasEscenario } from './texturas';
 
@@ -50,20 +51,29 @@ export async function crearEscena(): Promise<Escena> {
   scene.add(luzRelleno);
 
   // --- Luz principal (direccional) con proyección de sombras ---
-  // Cubre toda la isla (unos 320 m de lado) para que los árboles y las
-  // rocas proyecten sombra sobre el terreno.
+  // La cámara de sombras (±110 m) cubre con margen los proyectores de
+  // la isla (±63 m en mundo; ±88 m en espacio de luz) y concentra los
+  // 2048 texels en una zona más pequeña: texel ≈ 0,108 m en lugar de
+  // 0,166 m, con el mismo coste de mapa.
   const luzPrincipal = new THREE.DirectionalLight(0xffffff, 1.4);
   luzPrincipal.position.set(80, 140, 60);
   luzPrincipal.castShadow = true;
   luzPrincipal.shadow.mapSize.set(2048, 2048);
-  luzPrincipal.shadow.camera.near = 0.5;
-  luzPrincipal.shadow.camera.far = 600;
-  luzPrincipal.shadow.camera.left = -170;
-  luzPrincipal.shadow.camera.right = 170;
-  luzPrincipal.shadow.camera.top = 170;
-  luzPrincipal.shadow.camera.bottom = -170;
-  // Evita el acné de sombra en el terreno y en las pendientes.
-  luzPrincipal.shadow.normalBias = 0.6;
+  // Los proyectores están a 108-227 m de la luz: 50/300 los cubre con
+  // margen sin desperdiciar profundidad.
+  luzPrincipal.shadow.camera.near = 50;
+  luzPrincipal.shadow.camera.far = 300;
+  luzPrincipal.shadow.camera.left = -110;
+  luzPrincipal.shadow.camera.right = 110;
+  luzPrincipal.shadow.camera.top = 110;
+  luzPrincipal.shadow.camera.bottom = -110;
+  // Evita el acné de sombra en el terreno y en las pendientes. Con un
+  // texel más fino basta la mitad del valor anterior (0,6): las sombras
+  // se mantienen pegadas al suelo sin despegarse de los contactos.
+  luzPrincipal.shadow.normalBias = 0.3;
+  // Suaviza el borde de la sombra: el PCF actual usa 5 muestras fijas
+  // multiplicadas por radius × texel, así que no cuesta más.
+  luzPrincipal.shadow.radius = 2;
   scene.add(luzPrincipal);
 
   // --- Escenario GLB (jungla) ---
@@ -81,6 +91,12 @@ export async function crearEscena(): Promise<Escena> {
   // se aleja con los controles orbitales. Ajustes y detalle: cielo.ts.
   scene.add(camera);
   añadirCielo(scene, camera);
+
+  // --- Mapa de entorno: reflejos procedurales (paso 6) ---
+  // Entorno equirectangular dibujado con Canvas2D (cielo + vegetación +
+  // sol). Añade reflejos a los materiales sin tocarlos: three lo
+  // aplica a los MeshStandardMaterial de la escena. Ajustes: entorno.ts.
+  añadirEntorno(scene);
 
   // --- Controles orbitales (girar la cámara con el ratón) ---
   const controls = new OrbitControls(camera, renderer.domElement);

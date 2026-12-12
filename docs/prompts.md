@@ -392,7 +392,7 @@ Cuando termines, explícame qué has implementado, qué archivos has modificado 
 
 //En las comprobaciones visuales apenas se ve diferencia así que le pido que aumente el contraste y la rugosidad:
 
-## Paso 4 – Ajuste visual de las texturas procedurales
+### Paso 4 – Ajuste visual de las texturas procedurales
 
 Quiero realizar una mejora moderada de las texturas procedurales del terreno de Epic Survival. Quiero que las texturas de tierra y hierba tengan algo más de riqueza visual y que sus detalles se distingan mejor durante la partida, manteniendo el aspecto natural y el estilo low-poly del escenario.
 
@@ -606,3 +606,101 @@ Cuando termines, entrega un informe que incluya:
 - Problemas encontrados y posibles limitaciones.
 
 Importante: no hagas commits ni pushes. Los cambios de Git los realizaré yo manualmente.
+
+
+### Paso 6 - La luz
+//Como ya hay algo de luz, antes de empezar, le pido que analice:
+Vamos a comenzar el Paso 6 de la sesión 2: iluminación.
+Antes de realizar cambios, analiza la implementación actual y prepara una propuesta de mejora. En esta fase NO debes modificar ningún archivo.
+
+El profesor me ha explicado los cuatro tipos de iluminación disponibles en Three.js:
+- Luz ambiente (`AmbientLight`).
+- Luz direccional (`DirectionalLight`).
+- Luz puntual (`PointLight`).
+- Foco (`SpotLight`).
+
+Sin embargo, no necesito incorporar los cuatro tipos al videojuego.
+
+El propio profesor, en su ejemplo práctico, utiliza:
+- Un sol con sombras que cubren todo su escenario.
+- Una luz de relleno.
+- Un mapa de entorno para conseguir reflejos en los materiales metálicos.
+
+Quiero seguir ese mismo planteamiento, adaptándolo a Epic Survival.
+
+#### A. Luz solar con sombras (direccional)
+
+Debe:
+- Iluminar de forma natural toda la isla.
+- Proyectar sombras de los árboles, rocas, puente y demás elementos que corresponda.
+- Tener una cobertura de sombras suficiente para abarcar todo el escenario jugable.
+- Mantener una resolución y una calidad de sombras adecuadas, evitando un coste de rendimiento excesivo.
+- Conseguir sombras visibles y definidas, sin que aparezcan artefactos, cortes o zonas sin iluminar correctamente.
+
+
+#### B. Luz de relleno (secundaria suave que evite zonas de sombra demasiado oscuras)
+
+
+Actualmente ya existe una `AmbientLight`. Analiza si su configuración actual resulta suficiente.
+Buscamos una iluminación natural, con contraste entre zonas iluminadas y sombreadas. No queremos que la luz de relleno elimine la sensación de volumen ni que haga desaparecer las sombras.
+
+#### C. Mapa de entorno
+
+Queremos incorporar un mapa de entorno que aporte reflejos a los materiales y mejore especialmente el aspecto de los elementos metálicos.
+Analiza:
+- Qué materiales utiliza actualmente el escenario.
+- Si existen materiales metálicos o si los incorporaremos más adelante.
+- Qué solución de mapa de entorno ofrece Three.js que encaje mejor con nuestro proyecto.
+- Si podemos generar o utilizar el entorno sin descargar imágenes ni depender de servicios externos.
+- Cómo integrarlo sin modificar las texturas procedurales que ya tenemos.
+
+No queremos cambiar indiscriminadamente los materiales existentes.
+
+Para hacerlo, analiza:
+
+- `src/mundo/escena.ts`
+- `src/mundo/escenario.ts`
+- `src/mundo/texturas.ts`
+- `src/mundo/cielo.ts`
+
+También puedes revisar otros archivos si necesitas comprender la configuración del renderer, la cámara o el bucle de renderizado.
+
+- No modifiques ningún archivo.
+- No implementes luces nuevas.
+- No cambies las intensidades actuales.
+- No modifiques la configuración de sombras.
+- No alteres materiales ni texturas.
+- No cambies el cielo, la niebla ni las nubes.
+- No modifiques el modelo GLB ni el script de Blender.
+- No instales dependencias.
+- No realices commits ni pushes.
+
+Prepara un informe que incluya:
+
+1. Cómo está configurada actualmente la iluminación.
+2. Qué tenemos ya conseguido y qué falta para completar el Paso 6.
+3. Si la luz direccional actual cubre correctamente toda la isla con sus sombras.
+4. Qué cambios recomendarías para mejorar la luz solar y la cámara de sombras.
+5. Qué ajustes propones para la luz de relleno.
+6. Qué solución recomiendas para incorporar el mapa de entorno.
+7. Qué materiales actuales podrían beneficiarse de él y cómo se podrían preparar los futuros materiales metálicos.
+8. Qué archivos habría que modificar y si sería necesario crear alguno nuevo.
+9. Qué posibles problemas de rendimiento o calidad deberíamos vigilar.
+
+Justifica las recomendaciones teniendo en cuenta las dimensiones del escenario y el rendimiento del videojuego.
+
+**Importante:** quiero una iluminación natural y agradable para una jungla de supervivencia. No busco una iluminación espectacular a costa de perder visibilidad, rendimiento o legibilidad del escenario.
+
+Termina con una propuesta concreta de implementación, pero no realices ningún cambio hasta que haya revisado y aprobado el análisis.
+
+// La propuesta en general me parece apropiada así que le pido que la implemente con pequeñas modificaciones:
+
+Apruebo tu propuesta de implementación del Paso 6, con estos ajustes:
+1. Sombras del sol: utiliza ±110 m en lugar de ±100 m para conservar algo más de margen de cobertura. Mantén el mapa de 2048 × 2048. Prueba `normalBias = 0.3` y `radius = 2`, comprobando visualmente que las sombras no presentan artefactos ni se separan del suelo. Near y far pueden ser 50 y 300, siempre que la cobertura siga siendo correcta.
+2. Luz de relleno: mantén la `AmbientLight` blanca actual, con intensidad 0,45. No cambies su color ni añadas otra luz.
+3. Mapa de entorno: crea `src/mundo/entorno.ts` con el entorno procedural mediante Canvas que propones, utilizando los colores del cielo y una representación de la vegetación y el sol. Empieza con `environmentIntensity = 0.3`.
+No modifiques los materiales ni las texturas existentes.
+Integra los cambios en `src/mundo/escena.ts`, respetando el resto de la implementación.
+Después comprueba la cobertura de sombras, los reflejos del agua, el brillo de las nubes, los colores de la jungla y el rendimiento. Ejecuta también `npm run build`.
+No modifiques ningún otro archivo salvo que sea imprescindible, no instales dependencias y no hagas commits ni pushes.
+Presenta un informe al terminar.
