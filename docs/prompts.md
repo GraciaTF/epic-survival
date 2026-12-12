@@ -307,3 +307,145 @@ Al terminar:
 - Indícame cómo has comprobado que funciona y qué queda pendiente.
 
 No hagas commits ni pushes. Eso lo haré yo.
+
+### Paso 4. Texturas sin descargar nada
+Vamos a crear texturas procedurales con Canvas, sin descargar imágenes ni usar recursos externos.
+
+Antes de modificar nada, revisa cómo están organizados los materiales del escenario y cómo se cargan actualmente en `src/mundo/escenario.ts` y `src/mundo/escena.ts`.
+
+Quiero crear un módulo común `src/mundo/texturas.ts` que permita generar texturas reutilizables para los escenarios del juego.
+
+En este paso quiero aplicar las texturas a dos elementos:
+
+1. **El terreno:** generar una textura de tierra de aspecto natural, con variaciones de color, pequeñas piedras e irregularidades.
+2. **Los troncos de los árboles:** generar una textura de corteza con vetas, variaciones de color y pequeños relieves.
+
+Para cada material genera tres mapas coherentes entre sí:
+- Color (color map).
+- Normales (normal map).
+- Rugosidad (roughness map).
+
+Los tres mapas deben representar el mismo dibujo y sus detalles deben coincidir. Utiliza Canvas para generarlos mediante código.
+
+Ten en cuenta lo siguiente:
+- Las texturas deben poder repetirse para cubrir superficies grandes sin estirarse.
+- Configura correctamente el wrapping y el tamaño de repetición.
+- Utiliza los materiales PBR de Three.js que correspondan.
+- Aplica la textura de corteza únicamente a los troncos, no a las copas ni a las hojas.
+- Comprueba cómo están organizados los materiales del GLB para no modificar elementos que no correspondan.
+- Mantén intactas las propiedades `userData` (`colision`, `tipo` y `altura`) que recuperamos en el paso 3.
+- El sistema debe ser reutilizable para futuros escenarios, sin depender de que el mapa sea la jungla.
+
+De momento no apliques texturas nuevas a las hojas, las rocas, el puente ni el agua.
+
+No modifiques la geometría del escenario ni los scripts de Blender. Tampoco implementes físicas, colisiones reales, peligros, trampas ni comportamientos del juego.
+
+Al terminar:
+- Comprueba que las texturas se generan correctamente.
+- Verifica que los tres mapas son coherentes entre sí.
+- Comprueba visualmente que la tierra y los troncos muestran el detalle esperado.
+- Ejecuta `npm run build` y corrige los errores que puedan aparecer.
+- Explícame qué archivos has creado o modificado y cómo has aplicado las texturas.
+- Indícame si hay alguna limitación o decisión que debamos revisar.
+
+No hagas commits ni pushes. Eso lo haré yo.
+
+//OpenCode detecta que el GLB no tiene coordenadas UV, por lo que no puede aplicar directamente las texturas procedurales que quiero generar.
+Además, encuentra dos particularidades en la organización del escenario:
+- Terreno: está formado por una única malla que utiliza cuatro materiales diferentes (`hierba`, `tierra`, `arena` y `roca`). Hay que aplicar las nuevas texturas únicamente a los materiales seleccionados.
+- Árboles: el material `tronco` está compartido por los troncos de árboles en pie, raíces y troncos caídos. Quiero aplicar la textura de corteza solo a los troncos de los árboles en pie.
+//El segundo prompt:
+
+Gracias por el análisis. No modifiques todavía ningún archivo.
+
+Mantenemos el objetivo del paso 4: crear un sistema reutilizable de texturas procedurales en `src/mundo/texturas.ts`, utilizando Canvas y aplicándolo inicialmente al terreno y a los troncos de los árboles.
+Como el GLB no tiene coordenadas UV, quiero utilizar la opción 1: generar las UV en Three.js al cargar el escenario, sin modificar Blender, `jungla.py` ni el GLB.
+
+Antes de implementar, estudia cómo resolver estos dos casos:
+- Terreno: es una única malla con cuatro materiales (`hierba`, `tierra`, `arena` y `roca`). Necesitamos generar UV adecuadas para las superficies del terreno y aplicar inicialmente la textura procedural a los materiales de tierra y, si resulta coherente, hierba, sin alterar los materiales de arena y roca.
+
+- Troncos: el material `tronco` está compartido por árboles decorativos, árboles caíbles, raíces y troncos caídos. Queremos aplicar la textura de corteza únicamente a los troncos de los árboles en pie, tanto decorativos como caíbles. No queremos texturizar raíces ni troncos caídos.
+
+Quiero que propongas una solución que:
+- Genere UV en Three.js sin modificar la geometría ni la forma visible de las mallas.
+- Respete los materiales originales y sus propiedades PBR.
+- Permita generar mapas de color, normales y rugosidad coherentes entre sí.
+- Utilice repetición y mipmaps adecuados.
+- No modifique `userData`, colisiones ni propiedades del escenario.
+- Evite afectar a otros elementos que compartan materiales.
+
+Explícame primero la solución técnica que propones para cada caso y qué archivos habría que modificar. Espera mi aprobación antes de implementar.
+
+//Luego elijo una de las opciones que me plantea:
+
+Apruebo la solución técnica propuesta.
+En el punto 2 elijo **modulación del color original**. Quiero conservar los tonos originales de los materiales: tierra marrón y hierba verde, añadiendo las variaciones de color de las texturas procedurales.
+Mantén también la rugosidad original de los materiales y utiliza los mapas para introducir variaciones sutiles, tal como propones.
+Puedes implementar los cambios en los archivos indicados, respetando todas las condiciones del análisis:
+- No modificar Blender, jungla.py ni el GLB.
+- No modificar escenario.ts, bucle.ts ni main.ts.
+- No alterar userData ni las propiedades de colisión.
+- No afectar a raíces ni troncos caídos.
+- Mantener intactos los materiales de arena y roca.
+Realiza las comprobaciones previstas: compilación, ejecución en Chromium, revisión visual de las texturas y comprobación de la coherencia y continuidad de los tres mapas.
+Cuando termines, explícame qué has implementado, qué archivos has modificado y los resultados de las pruebas. No hagas commits ni push.
+
+//En las comprobaciones visuales apenas se ve diferencia así que le pido que aumente el contraste y la rugosidad:
+
+## Paso 4 – Ajuste visual de las texturas procedurales
+
+Quiero realizar una mejora moderada de las texturas procedurales del terreno de Epic Survival. Quiero que las texturas de tierra y hierba tengan algo más de riqueza visual y que sus detalles se distingan mejor durante la partida, manteniendo el aspecto natural y el estilo low-poly del escenario.
+
+- Cambios solicitados:
+
+**1. Mapa de color**
+- Aumentar moderadamente el contraste de las variaciones de color.
+- Tomar como referencia pasar de una desviación aproximada del 1 % a una variación del 2-3 %.
+- Conseguir pequeñas diferencias entre zonas claras y oscuras, piedras y tierra.
+- Mantener los tonos originales de los materiales: marrón para la tierra y verde para la hierba.
+- Evitar que la textura parezca excesivamente manchada o artificial.
+
+**2. Mapa de normales**
+- Reforzar ligeramente el relieve de las pequeñas piedras, grietas e irregularidades.
+- Conseguir que la iluminación permita apreciar mejor esos detalles.
+- Evitar un relieve exagerado que haga que el terreno parezca rocoso o accidentado.
+
+**3. Mapa de rugosidad**
+- Introducir algo más de variación relacionada con el dibujo de la textura.
+- Mantener una superficie predominantemente mate.
+- Evitar reflejos brillantes o un aspecto plástico.
+
+**4. Ruido de alta frecuencia**
+- Revisar el ruido demasiado fino que aparece en la textura.
+- Reducir el grano por píxel si es necesario para que, al acercar la cámara, no aparezcan manchas borrosas o granuladas.
+- Conservar los detalles naturales de las piedras y pequeñas grietas.
+
+IMPORTANTE:
+- Mantener inicialmente la resolución de 1024 × 1024.
+- Mantener la repetición de 4 metros.
+- No aumentar todavía el consumo de memoria mediante texturas de 2048 × 2048.
+- No modificar la geometría del escenario ni el archivo GLB.
+- No modificar las propiedades `userData`, las colisiones ni los tipos de elementos.
+- No modificar los materiales de arena, roca, agua, hojas, raíces ni troncos caídos.
+- Mantener la textura de corteza de los árboles, salvo que sea imprescindible realizar algún ajuste para conservar su funcionamiento.
+- No modificar el sistema de iluminación ni la cámara general del juego.
+
+Después de los cambios:
+1. Ejecuta `npm run build`.
+2. Repite las capturas de diagnóstico del terreno:
+   - Panorámica a 12,7 metros.
+   - Vista de detalle a 4,4 metros.
+   - Vista muy cercana a 1,6 metros.
+3. Compara los resultados con las capturas anteriores.
+4. Comprueba que se mantienen los tonos originales de tierra y hierba.
+5. Comprueba que los tres mapas siguen representando los mismos detalles.
+6. Comprueba que no aparecen costuras, patrones repetitivos evidentes ni errores en la consola.
+
+-Quiero que me presentes:
+- Los cambios realizados y los valores anteriores y nuevos.
+- Las nuevas capturas.
+- Una comparación visual con el resultado anterior.
+- Los resultados de la compilación y las pruebas.
+- Cualquier problema o limitación que siga existiendo.
+
+No hagas commits ni pushes. Buscamos un resultado natural y coherente con Epic Survival.

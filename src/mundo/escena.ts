@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { cargarEscenario } from './escenario';
 import type { Escenario } from './escenario';
+import { aplicarTexturasEscenario } from './texturas';
 
 /** Elementos que forman la escena inicial de Epic Survival. */
 export interface Escena {
@@ -68,6 +69,9 @@ export async function crearEscena(): Promise<Escena> {
   // La ruta se resuelve con BASE_URL para que también funcione cuando el
   // juego se publica en un subdirectorio (GitHub Pages: /epic-survival/).
   const escenario = await cargarEscenario(`${import.meta.env.BASE_URL}modelos/jungla.glb`);
+  // Texturas procedurales (tierra y corteza): hay que aplicarlas antes
+  // de añadir el modelo a la escena.
+  aplicarTexturasEscenario(escenario);
   scene.add(escenario.modelo);
 
   // --- Controles orbitales (girar la cámara con el ratón) ---

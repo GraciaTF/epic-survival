@@ -32,10 +32,71 @@ Gana el último jugador que permanezca con vida, cuando todos los demás hayan p
 Cada jugador comienza con 3 vidas.
 
 ### 3.3. Personajes
-[Pendiente de concretar los tipos de personajes y sus características].
+El juego contará inicialmente con ocho personajes: cuatro masculinos y cuatro femeninos.
+Todos los personajes partirán de un mismo **modelo humano básico**, que tendrá un cuerpo, una estructura y unas proporciones comunes. También compartirán el mismo esqueleto, las animaciones, la altura de referencia y las dimensiones de colisión.
+Para conseguir que cada personaje tenga una apariencia propia sin necesidad de crear ocho modelos completos desde cero, se utilizará el mismo modelo base y se modificarán sus elementos visuales mediante prendas, accesorios, peinados y otros detalles característicos.
+De esta manera, los personajes tendrán una apariencia diferenciada, pero se comportarán exactamente igual durante la partida.
+
+
+Los ocho personajes iniciales serán los siguientes:
+1. Leñador (masculino): tendrá barba, camisa de cuadros rojos, pantalones de trabajo y botas.
+2. Caperucita (femenino): llevará una capucha roja, una capa y una cesta.
+3. Boy scout (masculino): vestirá un uniforme de explorador, pantalón corto y pañuelo. Tendrá insignias y una brújula como elementos distintivos.
+4. Explorador de safari (masculino): llevará ropa de camuflaje, sombrero de ala ancha, cinturón y botas.
+5. Aventurera (femenino): vestirá ropa apropiada para la exploración, con chaleco, pantalones resistentes, botas y pañuelo.
+6. Naturalista (femenino): llevará una mochila, prismáticosy  un cuaderno de campo.
+7. Fotógrafo de naturaleza (masculino): tendrá una cámara colgada, un chaleco con bolsillos, gorra y mochila.
+8. Guardabosques (femenino): vestirá un uniforme de guardabosques, con sombrero o gorra, cinturón y botas.
+
+Los modelos, prendas y accesorios definitivos podrán ajustarse durante el desarrollo en función de las posibilidades de modelado e implementación. Si algún diseño resulta demasiado complicado o algún accesorio no encaja adecuadamente con el modelo base, podrá sustituirse por otra alternativa.
 
 ### 3.4. Objetos
-[Pendiente de definir los objetos protectores y las trampas, así como sus efectos].
+
+Durante las partidas los jugadores podrán conseguir objetos que les ayuden a sobrevivir o que puedan utilizar para perjudicar a sus rivales.
+
+Se distinguen dos categorías:
+
+**Objetos protectores**
+
+- **Botas de velocidad:** reducen el tiempo de espera entre esprints de 5 a 3 segundos. El esprint mantiene su duración de 1,5 segundos.
+- **Casco protector:** evita que el jugador pierda una vida si le cae encima un árbol. Se consume automáticamente después de protegerlo del primer impacto.
+- **Traje de bombero:** protege al jugador frente al fuego y los incendios.
+- **Salvavidas:** protege frente a los peligros relacionados con el agua, como las caídas al río o al mar y los tsunamis.
+
+El traje de bombero y el salvavidas son incompatibles: el jugador solo podrá tener uno de ellos al mismo tiempo.
+
+Los objetos protectores funcionan automáticamente cuando se produce el peligro frente al que ofrecen protección.
+
+**Trampas**
+
+Los jugadores podrán conseguir trampas y colocarlas en el escenario para perjudicar a sus rivales.
+
+Trampas previstas:
+
+- **Cepo:** permanece camuflado entre la vegetación. Se activa cuando un rival lo pisa y le provoca la pérdida de una vida.
+- **Mina:** permanece camuflada en el terreno, aunque resulta algo más visible que el cepo. Se activa cuando un rival la pisa y le provoca la pérdida de una vida.
+- **Red:** se activa cuando un rival entra en su zona de acción y lo inmoviliza durante unos segundos. No le quita una vida, pero puede dejarlo expuesto a otros peligros.
+- **Cofre señuelo:** parece contener un objeto. Cuando un rival interactúa con él para abrirlo, se activa y le provoca la pérdida de una vida.
+
+Las trampas no afectan al jugador que las ha colocado.
+
+**Aparición y obtención de objetos**
+
+Los objetos estarán repartidos por el escenario y aparecerán de dos formas:
+
+- **Objetos iniciales:** algunos estarán disponibles desde el comienzo de la partida. Durante unos segundos se mostrarán mediante puntos brillantes que indicarán su ubicación en el mapa.
+- **Cajas sorpresa:** otros objetos aparecerán a lo largo de la partida dentro de cajas sorpresa. Al recoger una caja, el jugador recibirá automáticamente uno de los objetos disponibles.
+
+Los objetos obtenidos se reflejarán en la interfaz del jugador, indicando cuáles posee o cuáles tiene disponibles para utilizar.
+
+**Utilización de los objetos**
+
+- Los objetos protectores funcionan automáticamente cuando se produce la situación frente a la que protegen.
+- Las trampas se almacenan en el inventario del jugador hasta que decide colocarlas.
+- Si el jugador dispone de diferentes tipos de trampas, podrá seleccionar cuál desea utilizar antes de colocarla.
+- Al colocar una trampa, se descontará una unidad del inventario.
+
+Los efectos, duración, cantidades disponibles, condiciones de aparición y demás detalles de funcionamiento podrán ajustarse durante el desarrollo y las pruebas del juego.
 
 ### 3.5. Peligros y catástrofes
 Durante las partidas pueden producirse diferentes acontecimientos que ponen en peligro la supervivencia de los jugadores.
