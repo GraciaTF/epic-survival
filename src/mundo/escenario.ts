@@ -91,8 +91,8 @@ function leerPropiedades(objeto: THREE.Object3D): ElementoEscenario | null {
   if (!esTipo(tipo)) {
     throw new Error(`"${objeto.name}" tiene userData.tipo no reconocido: ${String(tipo)}.`);
   }
-  if (typeof altura !== 'number' || !Number.isFinite(altura)) {
-    throw new Error(`"${objeto.name}" no tiene userData.altura numérica.`);
+  if (typeof altura !== 'number' || !Number.isFinite(altura) || altura < 0) {
+    throw new Error(`"${objeto.name}" no tiene userData.altura válida.`);
   }
   return { objeto, tipo, colision, altura };
 }
