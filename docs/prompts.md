@@ -704,3 +704,89 @@ Integra los cambios en `src/mundo/escena.ts`, respetando el resto de la implemen
 Después comprueba la cobertura de sombras, los reflejos del agua, el brillo de las nubes, los colores de la jungla y el rendimiento. Ejecuta también `npm run build`.
 No modifiques ningún otro archivo salvo que sea imprescindible, no instales dependencias y no hagas commits ni pushes.
 Presenta un informe al terminar.
+
+## Sesión 3
+
+### Paso 1 - El modelo del robot
+
+Paso 1 de la sesión 3 de Epic Survival: preparar los modelos de los personajes y sus animaciones.
+
+He creado una carpeta llamada `personajes` dentro del proyecto y he introducido en ella los recursos descargados de Quaternius:
+
+- Los modelos humanos del Universal Base Characters Kit.
+- Los recursos de peinados y texturas.
+- Las animaciones descargadas de Universal Animation Library.
+
+Antes de escribir código, quiero que examines todos estos recursos y me expliques qué tenemos.
+
+**Tareas:**
+
+1. Examina la estructura completa de la carpeta `personajes` y enumera su contenido.
+2. Identifica los modelos 3D disponibles, sus formatos y sus características.
+3. Comprueba si los modelos tienen esqueleto (rig/skin), identifica sus huesos y averigua si los modelos masculino y femenino comparten la misma estructura de esqueleto.
+4. Examina las animaciones disponibles: formatos, nombres, cantidad y movimientos que representan.
+5. Comprueba si las animaciones utilizan un esqueleto compatible con los modelos humanos.
+6. Investiga si será necesario realizar retargeting para utilizar las animaciones con los personajes.
+7. Identifica las texturas, materiales, peinados y demás recursos disponibles.
+8. Indica qué archivos necesito para trabajar con Three.js y cuáles son auxiliares o específicos de otros motores.
+
+**Importante:**
+- No modifiques, muevas, renombres ni elimines ningún archivo.
+- No escribas código todavía.
+- No integres los modelos en el juego.
+- No inventes información si no puedes comprobarla directamente.
+
+Al terminar, presenta un informe claro y organizado con los recursos disponibles, sus características, las posibles incompatibilidades y tu recomendación sobre cómo utilizarlos en Epic Survival.
+
+//Tras su análisis, le pido una comprobación técnica y visual:
+Realiza una prueba técnica de animaciones para Epic Survival.
+Utiliza los modelos masculino y femenino de Quaternius y el archivo `UAL1_Standard.glb` (sin root motion).
+
+Comprueba estas cuatro animaciones:
+- `Idle_Loop`: reposo.
+- `Walk_Loop`: caminar.
+- `Sprint_Loop`: correr.
+- `Death01`: morir y quedar tumbado.
+
+Crea una prueba visual sencilla en Three.js que permita reproducir y comparar las cuatro animaciones en ambos modelos.
+Comprueba primero la reproducción directa y detecta posibles deformaciones. Si es necesario, adapta las animaciones conservando las proporciones originales de los personajes.
+Los dos modelos deben mantener sus dimensiones y proporciones corporales. No modifiques los originales.
+No implementes todavía la clase definitiva `Personaje` ni integres los modelos en el juego.
+Antes de empezar, indica qué archivos vas a crear o modificar. No hagas commits ni pushes.
+
+//Luego ya paso a:
+
+Implementa el sistema de personajes de Epic Survival:
+
+1. Crea una clase común `Personaje` que cargue y clone correctamente los modelos, conservando sus esqueletos.
+2. Permite cambiar el color del material principal.
+3. Incorpora las cuatro animaciones seleccionadas (Idle_Loop, Walk_Loop, Sprint_Loop y Death01), con fundidos entre ellas.
+4. Aplica el retargeting por delta que hemos probado en `src/pruebas/retarget.ts`.
+5. Crea ocho configuraciones jugables: Leñador, Boy Scout, Safari, Fotógrafo, Caperucita, Aventurera, Naturalista y Guardabosques.
+6. Utiliza las dos bases de Quaternius (masculina y femenina) y combina los peinados, barba y recursos disponibles para diferenciarlos. No inventes accesorios que no existan.
+7. Reutiliza el código y los recursos de la prueba técnica cuando sea posible. No modifiques los originales de `personajes/`.
+8. Mantén TypeScript estricto y la estructura actual del proyecto.
+9. Antes de empezar, indica qué archivos vas a crear o modificar y cómo organizarás las ocho configuraciones. Después implementa y verifica con `npx tsc --noEmit` y `npm run build`.
+10. No hagas commits ni pushes.
+
+//La ejecución resulta un poco desastrosa: no se respetan los modelos masculinos y femeninos, y los colores son muy similares. Siguient prompt:
+
+Revisa la demo de personajes y analiza estos problemas. No modifiques archivos todavía.
+
+1. Comprueba por qué aparecen 5 personajes masculinos y 3 femeninos. Deben ser exactamente 4 de cada género, según las ocho configuraciones previstas.
+El diseño previsto es exactamente:
+- 4 masculinos: Leñador, Boy Scout, Safari y Fotógrafo.
+- 4 femeninos: Caperucita, Aventurera, Naturalista y Guardabosques.
+2. Analiza cómo se están aplicando los colores y por qué resultan tan similares. Propón una paleta claramente diferenciada que no tiña la piel.
+3. Inspecciona los recursos de personajes/ para comprobar si existen prendas de ropa aprovechables.
+4. Si no hay ropa, estudia cómo podríamos crear una indumentaria común para los ocho personajes (pantalones y camiseta, peto o chaleco), adaptada a sus esqueletos.
+5. Propón la solución técnica más sencilla y explica qué archivos habría que crear o modificar.
+
+No implementes nada todavía. No modifiques los recursos originales ni hagas commits o pushes.
+
+//Reviso su propuesta para solucionar los problemas detectados y le doy la aprobación.
+
+Sí, luz verde. Implementa la solución en el orden propuesto.
+Presta especial atención a que las prendas no tengan agujeros ni se separen del cuerpo durante las animaciones. Comprueba visualmente los ocho personajes en reposo, caminando y tumbados.
+Verifica también que la piel conserva su textura y color originales y que las ocho camisetas tienen colores claramente diferenciados.
+No modifiques ningún otro archivo fuera de los indicados. Ejecuta las verificaciones previstas y no hagas commits ni pushes. 

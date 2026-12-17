@@ -49,7 +49,21 @@ En este apartado se registrarán los modelos, imágenes, texturas, sonidos, mús
 - Licencia y condiciones de uso.
 - Modificaciones realizadas, si las hubiera.
 
-Actualmente, los recursos descritos en el apartado 1 han sido generados para el propio proyecto.
+### Modelos de personajes y animaciones
+
+- **Universal Base Characters Kit:** paquete de modelos 3D de personajes humanos masculinos y femeninos, con esqueletos, peinados y texturas.
+  - Creador: Quaternius.
+  - Fuente: https://quaternius.com/packs/universalbasecharacters.html
+  - Versión: Standard gratuita.
+  - Licencia: CC0 1.0 Universal.
+
+- **Universal Animation Library:** biblioteca de animaciones para personajes humanoides.
+  - Creador: Quaternius.
+  - Fuente: https://quaternius.com/packs/universalanimationlibrary.html
+  - Versión: Standard gratuita.
+  - Licencia: CC0 1.0 Universal.
+
+*Ambos paquetes están descargados y disponibles para el desarrollo, pero todavía no se han integrado en el juego.*
 
 ## 5. Recursos generados mediante herramientas de inteligencia artificial
 

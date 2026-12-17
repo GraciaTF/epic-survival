@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prueba de animaciones — Epic Survival</title>
+    <style>
+      /*
+       * Estilos SOLO de esta página de prueba. No se ha tocado
+       * src/style.css (pertenece al juego) ni index.html.
+       */
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #101014;
+        color: #e8e8ec;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 10px 14px 6px;
+        border-bottom: 1px solid #2a2a33;
+        flex: 0 0 auto;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .controles {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+        font-size: 13px;
+      }
+      .controles fieldset {
+        border: 1px solid #2a2a33;
+        border-radius: 6px;
+        margin: 0;
+        padding: 2px 10px 4px;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .controles legend {
+        padding: 0 4px;
+        font-size: 11px;
+        color: #9a9aa6;
+      }
+      .controles label {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
+      button {
+        background: #1d1d24;
+        color: #e8e8ec;
+        border: 1px solid #3a3a45;
+        border-radius: 6px;
+        padding: 4px 12px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #26262f;
+      }
+      #estado {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: #9a9aa6;
+        font-family: monospace;
+      }
+      #lienzo {
+        flex: 1 1 auto;
+        width: 100%;
+        display: block;
+        min-height: 240px;
+      }
+      #tabla {
+        flex: 0 0 auto;
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 12px;
+        font-family: monospace;
+        background: #14141a;
+      }
+      #tabla th,
+      #tabla td {
+        border: 1px solid #2a2a33;
+        padding: 5px 8px;
+        text-align: center;
+      }
+      #tabla thead th {
+        background: #1a1a22;
+        color: #b9b9c6;
+        font-weight: 600;
+      }
+      #tabla tbody th {
+        text-align: left;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      #tabla .alto {
+        display: block;
+        font-weight: 400;
+        font-size: 11px;
+        color: #7d7d8c;
+      }
+      #tabla td {
+        color: #7ee0a3;
+      }
+      #nota {
+        flex: 0 0 auto;
+        margin: 0;
+        padding: 4px 14px 8px;
+        font-size: 11px;
+        color: #7d7d8c;
+        background: #14141a;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Prueba técnica de animaciones — personajes y librería UAL1 de Quaternius</h1>
+      <div class="controles">
+        <fieldset>
+          <legend>Modo</legend>
+          <label>
+            <input type="radio" name="modo" value="directo" checked />
+            Reproducción directa
+          </label>
+          <label>
+            <input type="radio" name="modo" value="adaptado" />
+            Adaptada (conserva proporciones)
+          </label>
+        </fieldset>
+        <button id="btn-pausa" type="button">Pausa</button>
+        <button id="btn-reiniciar" type="button">Reiniciar</button>
+        <label>
+          Velocidad
+          <input id="rng-velocidad" type="range" min="0.25" max="2" step="0.25" value="1" />
+          <span id="val-velocidad">1×</span>
+        </label>
+        <label>
+          <input id="chk-esqueleto" type="checkbox" />
+          Esqueleto
+        </label>
+      </div>
+      <p id="estado">Cargando recursos…</p>
+    </header>
+
+    <canvas id="lienzo"></canvas>
+
+    <table id="tabla">
+      <thead>
+        <tr>
+          <th></th>
+          <th data-clip="Idle_Loop">Idle_Loop</th>
+          <th data-clip="Walk_Loop">Walk_Loop</th>
+          <th data-clip="Sprint_Loop">Sprint_Loop</th>
+          <th data-clip="Death01">Death01</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Masculino<span class="alto" data-genero="masculino">—</span></th>
+          <td data-genero="masculino" data-clip="Idle_Loop">—</td>
+          <td data-genero="masculino" data-clip="Walk_Loop">—</td>
+          <td data-genero="masculino" data-clip="Sprint_Loop">—</td>
+          <td data-genero="masculino" data-clip="Death01">—</td>
+        </tr>
+        <tr>
+          <th>Femenino<span class="alto" data-genero="femenino">—</span></th>
+          <td data-genero="femenino" data-clip="Idle_Loop">—</td>
+          <td data-genero="femenino" data-clip="Walk_Loop">—</td>
+          <td data-genero="femenino" data-clip="Sprint_Loop">—</td>
+          <td data-genero="femenino" data-clip="Death01">—</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p id="nota">
+      «Ósea» = desviación media y máxima de la longitud de los 63 huesos frente a su reposo
+      (sin incluir root/pelvis). 0 % = proporciones corporales intactas.
+    </p>
+
+    <script type="module" src="src/pruebas/animaciones.ts"></script>
+  </body>
+</html>

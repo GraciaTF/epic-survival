@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistema de personajes — Epic Survival</title>
+    <style>
+      /*
+       * Estilos SOLO de esta página de previsualización. No se ha tocado
+       * src/style.css (pertenece al juego) ni index.html.
+       */
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #101014;
+        color: #e8e8ec;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 10px 14px 6px;
+        border-bottom: 1px solid #2a2a33;
+        flex: 0 0 auto;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .controles {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+        font-size: 13px;
+      }
+      button {
+        background: #1d1d24;
+        color: #e8e8ec;
+        border: 1px solid #3a3a45;
+        border-radius: 6px;
+        padding: 4px 12px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #26262f;
+      }
+      button.activo {
+        background: #2b3a55;
+        border-color: #4a6a9a;
+      }
+      #estado {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: #9a9aa6;
+        font-family: monospace;
+      }
+      #lienzo {
+        flex: 1 1 auto;
+        width: 100%;
+        display: block;
+        min-height: 240px;
+      }
+      #nota {
+        flex: 0 0 auto;
+        margin: 0;
+        padding: 4px 14px 8px;
+        font-size: 11px;
+        color: #7d7d8c;
+        background: #14141a;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Sistema de personajes — 8 configuraciones de Epic Survival (bases y peinados de Quaternius)</h1>
+      <div class="controles">
+        <button type="button" data-clip="Idle_Loop" class="activo">Idle_Loop</button>
+        <button type="button" data-clip="Walk_Loop">Walk_Loop</button>
+        <button type="button" data-clip="Sprint_Loop">Sprint_Loop</button>
+        <button type="button" data-clip="Death01">Death01</button>
+        <button type="button" id="btn-color">Cambiar color de la camiseta</button>
+      </div>
+      <p id="estado">Cargando recursos…</p>
+    </header>
+
+    <canvas id="lienzo"></canvas>
+
+    <p id="nota">
+      Cada personaje clona su base con SkeletonUtils (esqueleto propio), añade sus peinados
+      re-enlazados al hueso Head y una indumentaria común (pantalón, camiseta y chaleco)
+      derivada de la malla del cuerpo con sus mismos pesos de skinning, así que se deforma
+      con él. Los 4 clips llegan adaptados por retargeting por delta (proporciones
+      conservadas) y los botones aplican fundidos de 0,25 s. La piel conserva su textura
+      original: el color de configuración tiñe solo la camiseta.
+    </p>
+
+    <script type="module" src="src/personajes/demo.ts"></script>
+  </body>
+</html>
