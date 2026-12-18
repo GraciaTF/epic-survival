@@ -790,3 +790,19 @@ Sí, luz verde. Implementa la solución en el orden propuesto.
 Presta especial atención a que las prendas no tengan agujeros ni se separen del cuerpo durante las animaciones. Comprueba visualmente los ocho personajes en reposo, caminando y tumbados.
 Verifica también que la piel conserva su textura y color originales y que las ocho camisetas tienen colores claramente diferenciados.
 No modifiques ningún otro archivo fuera de los indicados. Ejecuta las verificaciones previstas y no hagas commits ni pushes. 
+
+### Paso 2 - El personaje
+//**Este paso ya está implementado en Epic Survival.** En lugar de clonar un robot, he creado la clase `Personaje`, que clona los modelos humanos conservando sus esqueletos y materiales propios. También he incorporado las cuatro animaciones seleccionadas (reposo, caminar, correr y morir), con adaptación a los modelos y fundidos entre ellas. Además, he creado las ocho configuraciones de personajes. Por tanto, no es necesario repetir este trabajo.
+
+### Paso 3 - La entrada
+Implementa el sistema de entrada de Epic Survival en `src/nucleo/entrada.ts`.
+Unifica teclado, ratón y mando en una misma estructura `Entrada`, independiente del dispositivo.
+
+Controles:
+- Teclado: flechas para avanzar(flecha hacia arriba), retroceder(flecha hacia abajo) y girar(izda y derecha); Shift activa el sprint.
+- Ratón: botón izquierdo mantenido para avanzar; movimiento horizontal para girar; botón derecho activa el sprint.
+- Mando: stick izquierdo para avanzar, retroceder y girar; botón RB activa el sprint.
+- Sprint: se activa con una pulsación y dura un tiempo limitado, sin mantener el botón. Funciona incluso estando parado, avanzando en la dirección hacia la que mira el personaje.
+
+No implementes salto por ahora. Las acciones de pulsación deben notificarse una sola vez por activación.
+Mantén TypeScript estricto. Antes de modificar archivos, indica cuáles vas a crear o modificar. No hagas commits ni pushes.
