@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { añadirCielo } from './cielo';
 import { cargarEscenario } from './escenario';
 import { añadirEntorno } from './entorno';
@@ -11,7 +10,6 @@ export interface Escena {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
-  controls: OrbitControls;
   /** Escenario GLB cargado: contiene el modelo y sus elementos. */
   escenario: Escenario;
 }
@@ -98,11 +96,10 @@ export async function crearEscena(): Promise<Escena> {
   // aplica a los MeshStandardMaterial de la escena. Ajustes: entorno.ts.
   añadirEntorno(scene);
 
-  // --- Controles orbitales (girar la cámara con el ratón) ---
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0, 0);
-  controls.enableDamping = true;
-  controls.update();
+  // --- Sin controles orbitales: la cámara la dirige el sistema de
+  // tercera persona (src/nucleo/camara.ts). El ratón pertenece al
+  // juego (entrada.ts: botón izquierdo mantenido = avanzar, movimiento
+  // horizontal = girar), así que no hay órbita, pan ni zoom manual.
 
-  return { scene, camera, renderer, controls, escenario };
+  return { scene, camera, renderer, escenario };
 }

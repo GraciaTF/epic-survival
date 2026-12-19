@@ -806,3 +806,115 @@ Controles:
 
 No implementes salto por ahora. Las acciones de pulsación deben notificarse una sola vez por activación.
 Mantén TypeScript estricto. Antes de modificar archivos, indica cuáles vas a crear o modificar. No hagas commits ni pushes.
+
+### Paso 4 - El movimiento
+Analiza cómo está organizado actualmente el proyecto para preparar la implementación del movimiento de los personajes.
+
+Revisa:
+- `src/nucleo/entrada.ts`
+- `src/personajes/personaje.ts`
+- `src/nucleo/bucle.ts`
+- `src/mundo/escena.ts`
+
+Explica cómo se actualizan actualmente los personajes y la cámara, y cómo podríamos conectar el sistema de entrada con el futuro controlador de movimiento.
+
+**Solo análisis:** no modifiques ni crees archivos.
+
+//Indica que con la cámara controlada por ratón, y los controladores también, que va a haber conflictos, así que le pido:
+Prepara un plan para implementar el movimiento de Epic Survival.
+
+Quiero:
+- Crear un controlador que conecte `entrada.ts` con `Personaje`.
+- Movimiento con aceleración e inercia.
+- Caminar y esprintar usando las cuatro animaciones ya disponibles.
+- Girar el personaje según las entradas recibidas.
+- Sin salto por ahora.
+- Cámara en tercera persona, siempre detrás del personaje, a altura y distancia fijas, siguiéndolo automáticamente.
+- Eliminar el conflicto actual con OrbitControls.
+
+Revisa cómo integrar todo en `bucle.ts` y `main.ts`, y propón velocidades y parámetros iniciales.
+
+Indica qué archivos crearías o modificarías y qué responsabilidad tendría cada uno.
+
+**Solo prepara el plan. No crees ni modifiques archivos. No hagas commits ni pushes.**
+
+
+//Tras ello, apruebo la implementación con matices:
+
+Apruebo el plan de implementación. Puedes empezar a modificar los archivos.
+Ten en cuenta estos ajustes:
+- Corrige las fórmulas de aceleración y frenado, multiplicando por el paso de tiempo para mantener un movimiento independiente de los FPS.
+- No implementes salto ni gravedad todavía. El personaje se mueve sobre el suelo imaginario.
+- Utiliza al Leñador como personaje inicial.
+- La cámara será fija en tercera persona, siempre detrás del personaje, a 4,5 m de distancia y 2,2 m de altura, sin controles manuales.
+
+Implementa las fases propuestas: controlador de movimiento, cámara, integración en el bucle y conexión desde main.ts.
+Respeta la separación entre entrada, movimiento y animaciones. No modifiques los originales de Quaternius.
+Mantén TypeScript estricto. Ejecuta `npx tsc --noEmit`, `npm run build` y las pruebas necesarias. Si detectas problemas, corrígelos y vuelve a verificar.
+No hagas commits ni pushes.
+
+//El resultado es visualmente bueno... Exceptuando que camina todo el rato a nivel 0 y por tanto, por debajo del terreno:
+Analiza cómo está construido actualmente el terreno de Epic Survival y cómo podemos adaptar la altura del personaje a su superficie.
+Revisa:
+- Cómo se genera y posiciona el terreno.
+- Cómo podemos obtener la altura del suelo en unas coordenadas X/Z.
+- Por qué el personaje aparece por debajo del terreno al comenzar en (0,0,0).
+- Cómo integrar la adaptación de altura en el controlador de movimiento, tanto al iniciar como al caminar por pendientes.
+Propón una solución sencilla que encaje con la arquitectura actual y permita incorporar físicas más adelante.
+
+**Solo análisis:** no crees ni modifiques archivos. No hagas commits ni pushes.
+
+//Luego le pido:
+Implementa el primer paso de la adaptación al terreno de Epic Survival.
+Crea `src/mundo/suelo.ts` con una función `crearConsultaSuelo(escenario)` que:
+- Obtenga las mallas del terreno mediante `porTipo('terreno')`.
+- Utilice un Raycaster reutilizable para consultar la altura en coordenadas X/Z.
+- Lance el rayo desde arriba hacia abajo.
+- Devuelva la altura de la primera intersección o `null` si no encuentra terreno.
+- Actualice las matrices del modelo antes de realizar las consultas.
+No incluyas las mallas de agua ni los puentes.
+Revisa los tipos y la organización actual del proyecto para integrar correctamente esta función.
+No modifiques ningún otro archivo. No hagas commits ni pushes.
+
+//Le confirmo que integre
+
+Integra la consulta del terreno creada en `src/mundo/suelo.ts` en el movimiento de Epic Survival.
+Modifica únicamente:
+- `src/main.ts`: crea la consulta del suelo y coloca inicialmente al Leñador en la altura devuelta para (0,0), usando 0 como alternativa si devuelve null. Hazlo antes del primer fotograma.
+- `src/nucleo/movimiento.ts`: recibe la función `ConsultaSuelo` como dependencia y actualiza `personaje.objeto.position.y` después de la traslación horizontal, consultando la altura en X/Z. Si devuelve null, conserva la altura actual.
+
+Mantén el movimiento horizontal, la aceleración, el giro y las animaciones actuales sin cambios.
+No implementes salto, gravedad, agua ni puentes. Los puentes quedan pendientes para una fase posterior.
+Antes de modificar, indica qué cambios vas a realizar. Después ejecuta `npx tsc --noEmit`, `npm run build` y las pruebas pertinentes.
+No modifiques ningún otro archivo. No hagas commits ni pushes.
+
+//Ahora ya vemos cómo camina sobre la superficie, nos falta solucionar los puentes:
+
+Analiza cómo incorporar los cinco puentes a la consulta de superficies de `src/mundo/suelo.ts`.
+Comprueba:
+- Cómo están identificados los puentes en el GLB y sus metadatos.
+- Cómo obtener la altura de sus superficies transitables.
+- Cómo distinguir cuándo el personaje puede subir al tablero y cuándo debe seguir por el lecho del río.
+- Cómo adaptar `ConsultaSuelo` para tener en cuenta la altura actual del personaje.
+Propón una solución sencilla que permita subir desde la orilla, cruzar el puente y bajar al terreno.
+No implementes colisiones generales, gravedad ni salto.
+Solo análisis: no crees ni modifiques archivos. No hagas commits ni pushes.
+
+//Acepto su propuesta y le pido que implemente:
+
+Implementa la adaptación del movimiento para que el personaje pueda subir, cruzar y bajar de los puentes.
+Antes de modificar, indica brevemente los cambios previstos. Después:
+- Modifica únicamente `src/mundo/suelo.ts`, `src/nucleo/movimiento.ts` y `src/main.ts`.
+- Amplía `ConsultaSuelo` para recibir `(x, z, yActual)`.
+- En los puentes, utiliza 9 sondas para salvar los huecos entre tablones y evitar que las barandillas determinen la altura.
+- Comprueba expresamente los extremos y apoyos: la altura transitable debe ser la cubierta (aprox. 2,23 m), nunca la de los apoyos ni la de las barandillas (2,93 m).
+- Permite subir al puente solo si su altura no supera `yActual + 0,75`. Si es accesible, elige la mayor altura entre terreno y puente.
+- Mantén el terreno como hasta ahora y excluye el agua.
+- En `main.ts`, adapta la consulta inicial a `suelo(0, 0, 0) ?? 0`.
+- En movimiento, consulta usando la posición actual después del desplazamiento. Si no hay superficie, conserva la altura actual.
+
+No añadas salto, gravedad ni colisiones generales. No modifiques modelos, Blender, documentación ni otros archivos.
+
+Verifica TypeScript, build y las pruebas existentes. Añade pruebas para subir desde ambas orillas, cruzar el puente, pasar por debajo sin subir al tablero, atravesar los huecos y conservar la altura cuando no haya superficie.
+
+No hagas commits ni pushes.

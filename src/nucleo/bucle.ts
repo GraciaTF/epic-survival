@@ -16,7 +16,8 @@ import type { Escena } from '../mundo/escena';
  *   equipo (requestAnimationFrame). El acumulador de tiempo permite
  *   que ambos ritmos convivan: el tiempo real transcurre y se consume
  *   en pasos de lógica de 1/60 s, mientras el dibujo ocurre exactamente
- *   una vez por fotograma, con los controles de cámara actualizados.
+ *   una vez por fotograma, con la fase de presentación (animaciones y
+ *   cámara) actualizada.
  */
 
 /** Duración de cada paso fijo de lógica: 1/60 de segundo. */
@@ -34,12 +35,31 @@ export interface Bucle {
 }
 
 /**
- * Inicia el bucle de ejecución de Epic Survival a partir de una escena
- * ya creada. La lógica avanza a pasos fijos de 1/60 s y el dibujo se
- * realiza una sola vez por fotograma.
+ * Sistemas del juego que consume el bucle (los ensambla main.ts):
+ *
+ * - `actualizar` es la LÓGICA: se ejecuta a pasos fijos de 1/60 s
+ *   (entrada, movimiento, y en el futuro peligros y colisiones).
+ * - `dibujar` es la PRESENTACIÓN: se ejecuta una vez por fotograma
+ *   con el tiempo real transcurrido (animaciones y cámara), justo
+ *   antes de renderizar.
+ *
+ * El bucle no conoce ningún sistema concreto: solo invoca estos dos
+ * métodos, de modo que añadir lógica o presentación no lo modifica.
  */
-export function iniciarBucle(escena: Escena): Bucle {
-  const { scene, camera, renderer, controls } = escena;
+export interface Juego {
+  /** Lógica a paso fijo: una vez por paso de 1/60 s. */
+  actualizar(paso: number): void;
+  /** Presentación: una vez por fotograma, antes de renderizar. */
+  dibujar(dt: number): void;
+}
+
+/**
+ * Inicia el bucle de ejecución de Epic Survival a partir de una escena
+ * ya creada y el juego que consume. La lógica avanza a pasos fijos de
+ * 1/60 s y el dibujo se realiza una sola vez por fotograma.
+ */
+export function iniciarBucle(escena: Escena, juego: Juego): Bucle {
+  const { scene, camera, renderer } = escena;
 
   // --- Contador de FPS (mide la frecuencia de dibujo) ---
   const contadorFps = document.createElement('div');
@@ -62,16 +82,6 @@ export function iniciarBucle(escena: Escena): Bucle {
   let fotogramasDibujados = 0;
   let tiempoUltimoContador = performance.now();
 
-  /**
-   * Avanza la lógica del juego un paso fijo de tiempo.
-   *
-   * Todavía no hay lógica que actualizar: aquí irán el movimiento de
-   * los personajes, los peligros y las colisiones en pasos posteriores.
-   */
-  function actualizar(_paso: number): void {
-    // Reservado para la lógica del juego.
-  }
-
   function fotograma(tiempoActual: number): void {
     idFotograma = requestAnimationFrame(fotograma);
 
@@ -92,7 +102,7 @@ export function iniciarBucle(escena: Escena): Bucle {
 
     let pasosEjecutados = 0;
     while (acumuladorTiempo >= PASO_SEGUNDOS && pasosEjecutados < MAX_PASOS_POR_FOTOGRAMA) {
-      actualizar(PASO_SEGUNDOS);
+      juego.actualizar(PASO_SEGUNDOS);
       acumuladorTiempo -= PASO_SEGUNDOS;
       pasosEjecutados++;
     }
@@ -103,8 +113,8 @@ export function iniciarBucle(escena: Escena): Bucle {
       acumuladorTiempo %= PASO_SEGUNDOS;
     }
 
-    // --- 2) Dibujo: una sola representación por fotograma ---
-    controls.update();
+    // --- 2) Dibujo: presentación del juego y una representación por fotograma ---
+    juego.dibujar(tiempoTranscurrido);
     renderer.render(scene, camera);
 
     // --- 3) Contador de FPS sobre la frecuencia de dibujo ---

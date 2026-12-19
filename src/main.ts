@@ -1,11 +1,19 @@
 import './style.css';
 import { crearEscena } from './mundo/escena';
 import { iniciarBucle } from './nucleo/bucle';
+import type { Juego } from './nucleo/bucle';
+import { CamaraTerceraPersona } from './nucleo/camara';
+import { Entrada } from './nucleo/entrada';
+import { ControladorMovimiento } from './nucleo/movimiento';
+import { crearConsultaSuelo } from './mundo/suelo';
+import { buscarConfiguracion } from './personajes/configuraciones';
+import { Personaje } from './personajes/personaje';
 
-// Epic Survival — punto de entrada.
-// Se crea la escena y se arranca el bucle de ejecución: la lógica
-// avanza a pasos fijos de 1/60 s y el dibujo se realiza una vez por
-// fotograma (ver src/nucleo/bucle.ts).
+// Epic Survival — punto de entrada y raíz de composición.
+// Aquí se ensamblan los sistemas del juego (escena, entrada, personaje,
+// movimiento y cámara) y se pasan al bucle, que ejecuta la lógica a
+// pasos fijos de 1/60 s y la presentación una vez por fotograma
+// (ver src/nucleo/bucle.ts).
 
 const escena = await crearEscena();
 
@@ -28,6 +36,53 @@ console.log(
     '.',
 );
 
-const bucle = iniciarBucle(escena);
+// --- Sistema de entrada ---
+// Escucha teclado, ratón y mando desde su creación y lo traduce a ejes
+// independientes del dispositivo (src/nucleo/entrada.ts).
+const entrada = new Entrada();
 
-console.log('Epic Survival — bucle de ejecución iniciado.', { escena, bucle });
+// --- Consulta de la superficie pisable ---
+// Raycast vertical contra terreno y puentes (sin agua): alimenta la
+// colocación inicial y el pegado a la superficie de cada paso de
+// movimiento (src/mundo/suelo.ts).
+const suelo = crearConsultaSuelo(escena.escenario);
+
+// --- Personaje jugador: Leñador ---
+const configuracion = buscarConfiguracion('lenador');
+if (configuracion === undefined) {
+  throw new Error('No se encontró la configuración "lenador".');
+}
+const personaje = await Personaje.crear(configuracion);
+// Punto de salida sobre el terreno: altura real en (0,0) (0,768 m) y,
+// si no hubiera superficie, 0. El tercer argumento es la altura actual
+// del personaje (0 al nacer; el spawn queda lejos de cualquier puente).
+// Se resuelve ANTES del primer fotograma para que la primera imagen ya
+// salga con el personaje encima del suelo y la cámara a su altura.
+personaje.objeto.position.set(0, suelo(0, 0, 0) ?? 0, 0);
+escena.scene.add(personaje.objeto);
+
+// --- Sistemas que consume el bucle ---
+const movimiento = new ControladorMovimiento(personaje, entrada, suelo);
+const camara = new CamaraTerceraPersona(escena.camera, personaje.objeto);
+
+const juego: Juego = {
+  actualizar(paso) {
+    // Orden obligatorio: la entrada renueva los ejes, el mando y los
+    // temporizadores del esprint ANTES de que el movimiento los lea.
+    entrada.actualizar(paso);
+    movimiento.actualizar(paso);
+    // Futuro: peligros, colisiones, vidas...
+  },
+  dibujar(dt) {
+    personaje.actualizar(dt); // AnimationMixer: una vez por fotograma
+    camara.actualizar(dt); // Cámara en tercera persona (rígida)
+  },
+};
+
+const bucle = iniciarBucle(escena, juego);
+
+console.log('Epic Survival — bucle de ejecución iniciado.', {
+  escena,
+  bucle,
+  jugador: configuracion.nombre,
+});

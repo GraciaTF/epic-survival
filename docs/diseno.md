@@ -36,19 +36,18 @@ El juego contará inicialmente con ocho personajes: cuatro masculinos y cuatro f
 Todos los personajes partirán de un mismo **modelo humano básico**, que tendrá un cuerpo, una estructura y unas proporciones comunes. También compartirán el mismo esqueleto, las animaciones, la altura de referencia y las dimensiones de colisión.
 Para conseguir que cada personaje tenga una apariencia propia sin necesidad de crear ocho modelos completos desde cero, se utilizará el mismo modelo base y se modificarán sus elementos visuales mediante prendas, accesorios, peinados y otros detalles característicos.
 De esta manera, los personajes tendrán una apariencia diferenciada, pero se comportarán exactamente igual durante la partida.
+El juego contará con ocho personajes iniciales: cuatro masculinos y cuatro femeninos. Todos utilizan dos modelos corporales base de Quaternius, con la misma estructura general y animaciones compatibles.
+Los personajes se diferencian principalmente mediante el color de la camiseta, el peinado y algunos detalles visuales. Cada uno tendrá una identidad propia inspirada en los siguientes perfiles:
+- Leñador (masculino): inspirado en la figura del leñador.
+- Caperucita (femenino): inspirado en el personaje del cuento tradicional.
+- Boy scout (masculino): inspirado en un explorador juvenil.
+- Explorador de safari (masculino): inspirado en un explorador de naturaleza.
+- Aventurera (femenino): inspirada en una exploradora.
+- Naturalista (femenino): inspirada en una observadora de la naturaleza.
+- Fotógrafo de naturaleza (masculino): inspirado en un fotógrafo de fauna y paisajes.
+- Guardabosques (femenino): inspirado en una profesional de la protección de los bosques.
 
-
-Los ocho personajes iniciales serán los siguientes:
-1. Leñador (masculino): tendrá barba, camisa de cuadros rojos, pantalones de trabajo y botas.
-2. Caperucita (femenino): llevará una capucha roja, una capa y una cesta.
-3. Boy scout (masculino): vestirá un uniforme de explorador, pantalón corto y pañuelo. Tendrá insignias y una brújula como elementos distintivos.
-4. Explorador de safari (masculino): llevará ropa de camuflaje, sombrero de ala ancha, cinturón y botas.
-5. Aventurera (femenino): vestirá ropa apropiada para la exploración, con chaleco, pantalones resistentes, botas y pañuelo.
-6. Naturalista (femenino): llevará una mochila, prismáticosy  un cuaderno de campo.
-7. Fotógrafo de naturaleza (masculino): tendrá una cámara colgada, un chaleco con bolsillos, gorra y mochila.
-8. Guardabosques (femenino): vestirá un uniforme de guardabosques, con sombrero o gorra, cinturón y botas.
-
-Los modelos, prendas y accesorios definitivos podrán ajustarse durante el desarrollo en función de las posibilidades de modelado e implementación. Si algún diseño resulta demasiado complicado o algún accesorio no encaja adecuadamente con el modelo base, podrá sustituirse por otra alternativa.
+Las diferencias visuales se implementan aprovechando los modelos, peinados, prendas y colores disponibles. Los diseños podrán ampliarse o ajustarse durante el desarrollo en función de las posibilidades técnicas y de los recursos disponibles.
 
 ### 3.4. Objetos
 
@@ -127,7 +126,7 @@ Gana el último jugador que conserve al menos una vida. Los demás jugadores que
 ## 4. Controles
 - Movimiento: los personajes se desplazan caminando a velocidad normal. El jugador puede activar voluntariamente un esprint de 1,5 segundos de duración. Después de utilizarlo, deberá esperar 5 segundos para volver a disponer de él. Si no lo utiliza, permanece disponible.
 - Saltar: pendiente de definir.
-- Otras acciones:
+- Otras acciones: estado de reposo y morirse.
 
 ## 5. Filtro de alcance
 
