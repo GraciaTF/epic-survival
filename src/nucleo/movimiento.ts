@@ -1,27 +1,34 @@
 import type { Entrada } from './entrada';
 import type { Personaje } from '../personajes/personaje';
 import type { ConsultaSuelo } from '../mundo/suelo';
+import { CONFIG } from '../config';
 
 /*
- * Controlador de movimiento de Epic Survival (sesión 4): conecta
- * `Entrada` con `Personaje` traduciendo los ejes del jugador en
- * transformación del objeto (cinemática) y en animación (presentación).
+ * Controlador de movimiento de Epic Survival (sesión 4, ampliado en
+ * el paso 5): conecta `Entrada` con `Personaje` traduciendo los ejes
+ * del jugador en transformación del objeto (cinemática) y en
+ * animación (presentación).
  *
- * Por qué el modelo es de "tanque" (avanzar/retroceder + girar):
+ * Por qué el modelo es de "avanzar/retroceder + girar" (modelo C):
  *
- * - Los controles (docs/diseno.md §4) solo producen dos ejes: avanzar y
- *   girar. No hay desplazamiento lateral, así que el personaje SIEMPRE
- *   se mueve hacia donde mira: `Entrada.avanzar` marca la velocidad
- *   objetivo (con signo) y `Entrada.girar` gira la orientación. El
- *   esprint sin dirección ya lo resuelve la entrada (devuelve +1), que
- *   aquí se traduce en avanzar recto a velocidad de esprint.
- *
+ * - Los controles (docs/diseno.md §4) producen dos ejes: avanzar y
+ *   girar. No hay desplazamiento lateral. La DIRECCIÓN de
+ *   desplazamiento la marca la CÁMARA (`getOrientacionCamara`): al
+ *   avanzar, el personaje se desplaza según su orientación y se
+ *   alinea con ella progresivamente (por el camino corto); en reposo
+ *   conserva su orientación. Mover la cámara no gira al personaje.
+ * - Las flechas (y el stick izquierdo) giran al personaje con la
+ *   misma tasa que a la cámara, así quedan en bloque (ver
+ *   src/nucleo/camara.ts): sin ratón, la cámara sigue detrás y todo
+ *   se comporta como en la sesión 4.
  * - La velocidad es un ESCALAR con aceleración e inercia, no un eje:
  *   el eje del jugador pide una velocidad objetivo y la velocidad real
  *   se acerca a ella con una tasa. Se usa aceleración cuando la
  *   velocidad crece en la misma dirección y freno en los demás casos
  *   (detener, frenar o invertir), de modo que se nota el deslizamiento
- *   al soltar los controles.
+ *   al soltar los controles. El esprint sin dirección ya lo resuelve
+ *   la entrada (devuelve +1), que aquí se traduce en avanzar recto a
+ *   velocidad de esprint.
  *
  * - La tasa se multiplica SIEMPRE por el paso de tiempo
  *   (`tasa × paso` = variación máxima en ese paso), de modo que en un
@@ -46,28 +53,6 @@ import type { ConsultaSuelo } from '../mundo/suelo';
  * por paso fijo, DESPUÉS de `entrada.actualizar(paso)`.
  */
 
-/** Velocidad normal de marcha, en m/s. */
-const VELOCIDAD_MARCHA = 2;
-
-/** Velocidad del esprint, en m/s (el doble que la marcha). */
-const VELOCIDAD_ESPRINT = 4;
-
-/** Variación de velocidad al acelerar, en m/s². */
-const ACELERACION = 8;
-
-/**
- * Variación de velocidad al frenar, en m/s². Menor que la
- * aceleración: al soltar los controles el personaje se desliza
- * (inercia) en lugar de detenerse de golpe.
- */
-const FRENO = 6;
-
-/** Velocidad de giro con el eje a tope (1), en rad/s (180°/s). */
-const VELOCIDAD_GIRO = Math.PI;
-
-/** Velocidad (m/s) a partir de la cual se considera que se camina. */
-const UMBRAL_ANIMACION = 0.05;
-
 /** Ajustes opcionales de `ControladorMovimiento`. */
 export interface OpcionesMovimiento {
   /** Velocidad normal de marcha en m/s (2). */
@@ -80,6 +65,21 @@ export interface OpcionesMovimiento {
   readonly freno?: number;
   /** Velocidad de giro con el eje a tope, en rad/s (π). */
   readonly velocidadGiro?: number;
+}
+
+/**
+ * Acerca un ÁNGULO a otro por el CAMINO CORTO (sin dar la vuelta
+ * completa), variando como mucho `tasa × paso` en esta llamada. Se
+ * usa para alinear al personaje con la orientación de la cámara: el
+ * desfase se mide con `atan2(sin, cos)`, que siempre queda en
+ * [−π, π], y el signo indica hacia qué lado girar.
+ */
+function acercarAngulo(actual: number, objetivo: number, tasa: number, paso: number): number {
+  const diferencia = Math.atan2(
+    Math.sin(objetivo - actual),
+    Math.cos(objetivo - actual),
+  );
+  return acercar(actual, actual + diferencia, tasa, paso);
 }
 
 /**
@@ -105,6 +105,8 @@ export class ControladorMovimiento {
   private readonly entrada: Entrada;
   /** Consulta de la altura del terreno (se inyecta desde main.ts). */
   private readonly suelo: ConsultaSuelo;
+  /** Orientación de la cámara (se inyecta desde main.ts). */
+  private readonly getOrientacionCamara: () => number;
   /** Velocidad normal de marcha, en m/s. */
   private readonly velocidadMarcha: number;
   /** Velocidad del esprint, en m/s. */
@@ -125,16 +127,18 @@ export class ControladorMovimiento {
     personaje: Personaje,
     entrada: Entrada,
     suelo: ConsultaSuelo,
+    getOrientacionCamara: () => number,
     opciones: OpcionesMovimiento = {},
   ) {
     this.personaje = personaje;
     this.entrada = entrada;
     this.suelo = suelo;
-    this.velocidadMarcha = opciones.velocidadMarcha ?? VELOCIDAD_MARCHA;
-    this.velocidadSprint = opciones.velocidadSprint ?? VELOCIDAD_ESPRINT;
-    this.aceleracion = opciones.aceleracion ?? ACELERACION;
-    this.freno = opciones.freno ?? FRENO;
-    this.velocidadGiro = opciones.velocidadGiro ?? VELOCIDAD_GIRO;
+    this.getOrientacionCamara = getOrientacionCamara;
+    this.velocidadMarcha = opciones.velocidadMarcha ?? CONFIG.movimiento.velocidadMarcha;
+    this.velocidadSprint = opciones.velocidadSprint ?? CONFIG.movimiento.velocidadSprint;
+    this.aceleracion = opciones.aceleracion ?? CONFIG.movimiento.aceleracion;
+    this.freno = opciones.freno ?? CONFIG.movimiento.freno;
+    this.velocidadGiro = opciones.velocidadGiro ?? CONFIG.movimiento.velocidadGiro;
     // Parte de la orientación con la que se colocó el personaje.
     this.yaw = personaje.objeto.rotation.y;
   }
@@ -160,13 +164,26 @@ export class ControladorMovimiento {
       return;
     }
 
-    // --- 1. Giro: respuesta directa al eje (el ratón ya es analógico) ---
-    // Signo: el eje +1 (derecha) reduce el yaw. Con la cámara detrás,
-    // el avance (sin yaw, cos yaw) se desplaza entonces hacia −X, que
-    // es la derecha en pantalla cuando la cámara mira hacia +Z (lo
-    // contrario de lo que haría un yaw creciente: se verificó
-    // proyectando el punto de avance con la cámara).
+    // --- 1. Giro: flechas/stick izquierdo + alineación con la cámara ---
+    // Signo: el eje +1 (derecha) reduce el yaw, igual que en la cámara
+    // (camara.ts), de modo que ambos quedan en bloque. Con la cámara
+    // detrás, el avance (sin yaw, cos yaw) se desplaza entonces hacia
+    // −X, que es la derecha en pantalla cuando la cámara mira hacia
+    // +Z (verificado proyectando el punto de avance con la cámara).
     this.yaw -= this.entrada.girar * this.velocidadGiro * paso;
+    // Alineación progresiva con la cámara MIENTRAS hay desplazamiento
+    // (eje pulsado o inercia): al caminar el personaje acaba mirando
+    // hacia donde se desplaza, sin girar de golpe (camino corto, la
+    // misma tasa que el giro). En REPOSO no se toca la orientación:
+    // mover la cámara no gira al personaje.
+    if (this.entrada.avanzar !== 0 || this.velocidad !== 0) {
+      this.yaw = acercarAngulo(
+        this.yaw,
+        this.getOrientacionCamara(),
+        this.velocidadGiro,
+        paso,
+      );
+    }
     this.personaje.objeto.rotation.y = this.yaw;
 
     // --- 2. Velocidad: el eje marca la velocidad objetivo ---
@@ -185,17 +202,23 @@ export class ControladorMovimiento {
     const tasa = creciendo ? this.aceleracion : this.freno;
     this.velocidad = acercar(this.velocidad, objetivo, tasa, paso);
 
-    // --- 3. Traslación horizontal: hacia donde mira ---
-    // translateZ avanza en el eje Z+ local, que ya gira con el yaw.
+    // --- 3. Traslación horizontal: según la orientación de la CÁMARA ---
+    // La dirección la marca `yawCamara` (paso 5), no la del personaje:
+    // así al avanzar el desplazamiento es relativo a la cámara y el
+    // personaje se acaba alineando con él (paso 1). La convención es
+    // la misma que la de translateZ: hacia delante = (sin yaw, cos yaw).
     // Como solo hay yaw (sin inclinación), el desplazamiento es
     // horizontal: la altura la fija el paso 4.
-    this.personaje.objeto.translateZ(this.velocidad * paso);
+    const posicion = this.personaje.objeto.position;
+    const avance = this.velocidad * paso;
+    const yawCamara = this.getOrientacionCamara();
+    posicion.x += Math.sin(yawCamara) * avance;
+    posicion.z += Math.cos(yawCamara) * avance;
 
     // --- 4. Altura: pegar a la superficie consultada en la nueva X/Z ---
     // La traslación anterior es horizontal, así que `posicion.y` sigue
     // siendo la altura de la que pisa: se pasa como referencia para
     // decidir, por ejemplo, si un tablero de puente es accesible.
-    const posicion = this.personaje.objeto.position;
     const altura = this.suelo(posicion.x, posicion.z, posicion.y);
     // null = no hay superficie debajo: se conserva la altura actual
     // (con gravedad futura, este es el caso de seguir cayendo).
@@ -209,9 +232,9 @@ export class ControladorMovimiento {
 
   /** Elige entre Idle_Loop, Walk_Loop y Sprint_Loop (sin repetir). */
   private actualizarAnimacion(): void {
-    if (this.entrada.sprintActivo && this.velocidad > UMBRAL_ANIMACION) {
+    if (this.entrada.sprintActivo && this.velocidad > CONFIG.movimiento.umbralAnimacion) {
       this.personaje.reproducir('Sprint_Loop');
-    } else if (Math.abs(this.velocidad) > UMBRAL_ANIMACION) {
+    } else if (Math.abs(this.velocidad) > CONFIG.movimiento.umbralAnimacion) {
       // No hay clip de retroceso: se camina hacia atrás con el mismo
       // ciclo de caminar (la velocidad tiene signo negativo).
       this.personaje.reproducir('Walk_Loop');

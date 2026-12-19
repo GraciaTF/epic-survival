@@ -918,3 +918,36 @@ No añadas salto, gravedad ni colisiones generales. No modifiques modelos, Blend
 Verifica TypeScript, build y las pruebas existentes. Añade pruebas para subir desde ambas orillas, cruzar el puente, pasar por debajo sin subir al tablero, atravesar los huecos y conservar la altura cuando no haya superficie.
 
 No hagas commits ni pushes.
+
+### Paso 5 - La cámara en tercera persona
+
+//En este punto, he decidido mantener los controles actuales del personaje y añadir control independiente de cámara con ratón o segundo stick del mando. Así nadie está obligado a utilizar teclado y ratón simultáneamente (con solo teclado, pues la cámara sigue al personaje) y conservamos la jugabilidad que ya funciona.
+
+Analiza cómo adaptar la cámara actual de Epic Survival a los requisitos:
+- Cámara en tercera persona con giro horizontal e inclinación vertical.
+- Seguimiento suave del personaje, con un pequeño retardo.
+- Ratón para controlar la cámara, sin mover al personaje.
+- Stick derecho del mando para controlar la cámara.
+- Mantener intactos los controles actuales del personaje (flechas, Shift y ratón).
+- El movimiento debe ser relativo a la orientación de la cámara cuando se avanza.
+- El personaje no debe girar automáticamente al mover la cámara.
+- Centralizar todos los parámetros numéricos en `src/config.ts`.
+
+Revisa la arquitectura actual y explica qué archivos habría que crear o modificar y cómo conectar los controles.
+Solo análisis: no crees ni modifiques archivos. No hagas commits ni pushes.
+
+//En su propuesta detecto algunso problemas que no había previsto así que opto por una de las opciones qu eme ofrece:
+Implementa el paso 5 de Epic Survival: cámara en tercera persona con giro, inclinación y seguimiento suave.
+Sigue el modelo C del análisis:
+- El ratón y el stick derecho giran e inclinan la cámara sin mover al personaje.
+- Las flechas giran al personaje y a la cámara conjuntamente.
+- Al avanzar, el personaje se desplaza según la orientación de la cámara y se alinea progresivamente con ella.
+- En reposo, el personaje conserva su orientación.
+- Mantén los controles actuales de teclado, ratón y mando.
+Centraliza los parámetros numéricos del juego en `src/config.ts`: entrada, cámara, movimiento, suelo y bucle. No incluyas luces ni configuración gráfica.
+Crea o modifica únicamente los archivos identificados en el análisis:
+`src/config.ts`, `src/nucleo/entrada.ts`, `src/nucleo/camara.ts`, `src/nucleo/movimiento.ts` y `src/main.ts`.
+
+Antes de implementar, indica brevemente los cambios previstos. Después realiza los cambios y verifica TypeScript, build y las pruebas existentes. Actualiza o añade pruebas para el giro e inclinación de cámara, movimiento relativo, seguimiento suave y conservación de los controles actuales.
+
+No modifiques modelos, Blender, documentación ni otros archivos. No hagas commits ni pushes.

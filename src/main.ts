@@ -62,20 +62,34 @@ personaje.objeto.position.set(0, suelo(0, 0, 0) ?? 0, 0);
 escena.scene.add(personaje.objeto);
 
 // --- Sistemas que consume el bucle ---
-const movimiento = new ControladorMovimiento(personaje, entrada, suelo);
-const camara = new CamaraTerceraPersona(escena.camera, personaje.objeto);
+// La cámara se crea ANTES que el movimiento porque éste recibe su
+// orientación (paso 5, modelo C): al avanzar, el personaje se
+// desplaza según la cámara y se alinea con ella. La cámara lee la
+// entrada directamente (ratón/stick derecho + flechas en bloque).
+const camara = new CamaraTerceraPersona(escena.camera, personaje.objeto, entrada);
+const movimiento = new ControladorMovimiento(
+  personaje,
+  entrada,
+  suelo,
+  () => camara.orientacion,
+);
 
 const juego: Juego = {
   actualizar(paso) {
     // Orden obligatorio: la entrada renueva los ejes, el mando y los
-    // temporizadores del esprint ANTES de que el movimiento los lea.
+    // temporizadores del esprint ANTES de que la cámara y el
+    // movimiento los lean. La cámara se actualiza DESPUÉS de la
+    // entrada y ANTES del movimiento: produce la orientación de la
+    // que depende el desplazamiento (paso fijo, en sincronía con el
+    // personaje).
     entrada.actualizar(paso);
+    camara.actualizar(paso);
     movimiento.actualizar(paso);
     // Futuro: peligros, colisiones, vidas...
   },
   dibujar(dt) {
     personaje.actualizar(dt); // AnimationMixer: una vez por fotograma
-    camara.actualizar(dt); // Cámara en tercera persona (rígida)
+    // La cámara ya no se actualiza aquí: vive en la lógica (arriba).
   },
 };
 

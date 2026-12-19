@@ -1,7 +1,9 @@
+import { CONFIG } from '../config';
+
 /*
- * Sistema de entrada de Epic Survival (sesión 3): unifica teclado,
- * ratón y mando en una sola estructura, `Entrada`, para que el resto
- * del juego no sepa con qué dispositivo se juega.
+ * Sistema de entrada de Epic Survival (sesión 3, ampliado en el paso
+ * 5): unifica teclado, ratón y mando en una sola estructura, `Entrada`,
+ * para que el resto del juego no sepa con qué dispositivo se juega.
  *
  * Por qué los controles son EJES y no eventos:
  *
@@ -23,17 +25,26 @@
  *   que mira (la dirección concreta la aplica el sistema de movimiento
  *   a partir del giro).
  *
- * - El ratón no tiene estado "mantenido" para girar: se acumulan los
- *   píxeles horizontales entre actualizaciones y se convierten en un
- *   eje según la velocidad (px/s). Así el ángulo girado depende de los
- *   píxeles recorridos y no del número de FPS.
+ * - El ratón no tiene estado "mantenido": sus píxeles (horizontal y
+ *   vertical) se acumulan entre actualizaciones y se convierten en
+ *   EJES DE CÁMARA según la velocidad (px/s). Así el ángulo girado
+ *   depende de los píxeles recorridos y no del número de FPS. El
+ *   movimiento del ratón ya no mueve al personaje: gira e inclina la
+ *   cámara (src/nucleo/camara.ts); las flechas siguen girando al
+ *   personaje y a la cámara conjuntamente.
+ *
+ * - El stick derecho del mando (ejes 2 y 3, sin usar hasta el paso 5)
+ *   también gira e inclina la cámara, con la misma zona muerta que el
+ *   stick izquierdo.
  *
  * Controles:
  *   Teclado: flechas (arriba = avanzar, abajo = retroceder,
  *            izquierda/derecha = girar), Shift = esprint.
- *   Ratón:   botón izquierdo mantenido = avanzar, movimiento
- *            horizontal = girar, botón derecho = esprint.
- *   Mando:   stick izquierdo = avanzar/retroceder/girar, RB = esprint.
+ *   Ratón:   botón izquierdo mantenido = avanzar, botón derecho =
+ *            esprint; el MOVIMIENTO (horizontal y vertical) controla
+ *            la cámara: giro e inclinación.
+ *   Mando:   stick izquierdo = avanzar/retroceder/girar, RB = esprint,
+ *            stick derecho = girar/inclinar la cámara.
  *
  * El salto queda fuera por ahora (docs/diseno.md: pendiente de definir).
  *
@@ -58,18 +69,6 @@ export interface OpcionesEntrada {
   /** Notificación de pulsaciones: una sola vez por activación. */
   readonly alPulsar?: (pulsacion: Pulsacion) => void;
 }
-
-/** Duración del esprint por defecto, en segundos (diseno.md §4). */
-const DURACION_SPRINT = 1.5;
-
-/** Espera por defecto tras activar el esprint, en segundos. */
-const ESPERA_SPRINT = 5;
-
-/** Velocidad del ratón (px/s) que produce el giro máximo. */
-const VELOCIDAD_RATON_MAXIMA = 1200;
-
-/** Zona muerta por defecto del stick del mando. */
-const ZONA_MUERTA_MANDO = 0.15;
 
 /** Códigos de tecla (independientes del idioma del teclado). */
 const TECLA_ADELANTE = 'ArrowUp';
@@ -122,13 +121,18 @@ export class Entrada {
   private readonly teclas = new Set<string>();
   /** Botón izquierdo del ratón mantenido. */
   private ratonIzquierdo = false;
-  /** Píxeles horizontales acumulados desde la última actualización. */
-  private pixelesGiro = 0;
-  /** Eje de giro del ratón calculado en la última actualización. */
-  private giroRaton = 0;
+  /** Píxeles del ratón acumulados para la cámara (horizontal/vertical). */
+  private pixelesCamaraX = 0;
+  private pixelesCamaraY = 0;
+  /** Ejes de cámara del ratón calculados en la última actualización. */
+  private giroCamaraRaton = 0;
+  private inclinacionCamaraRaton = 0;
   /** Ejes del stick izquierdo (0 si no hay mando conectado). */
   private stickAvanzar = 0;
   private stickGirar = 0;
+  /** Ejes del stick derecho, de la cámara (0 sin mando conectado). */
+  private stickCamaraGiro = 0;
+  private stickCamaraInclinacion = 0;
   /** Estado anterior de RB, para detectar su borde de pulsación. */
   private mandoRB = false;
   /** Segundos restantes de esprint activo. */
@@ -137,11 +141,11 @@ export class Entrada {
   private tiempoEspera = 0;
 
   constructor(opciones: OpcionesEntrada = {}) {
-    this.duracionSprint = opciones.duracionSprint ?? DURACION_SPRINT;
-    this.esperaSprint = opciones.esperaSprint ?? ESPERA_SPRINT;
-    this.velocidadRatonMaxima = opciones.velocidadRatonMaxima ?? VELOCIDAD_RATON_MAXIMA;
+    this.duracionSprint = opciones.duracionSprint ?? CONFIG.entrada.duracionSprint;
+    this.esperaSprint = opciones.esperaSprint ?? CONFIG.entrada.esperaSprint;
+    this.velocidadRatonMaxima = opciones.velocidadRatonMaxima ?? CONFIG.entrada.velocidadRatonMaxima;
     this.zonaMuertaMando = Math.min(
-      Math.max(opciones.zonaMuertaMando ?? ZONA_MUERTA_MANDO, 0),
+      Math.max(opciones.zonaMuertaMando ?? CONFIG.entrada.zonaMuertaMando, 0),
       0.9,
     );
     this.notificar = opciones.alPulsar ?? null;
@@ -183,11 +187,12 @@ export class Entrada {
   }
 
   /**
-   * Eje de giro en [-1, 1]: +1 derecha, -1 izquierda. Combina flechas,
-   * movimiento horizontal del ratón y stick izquierdo.
+   * Eje de giro del PERSONAJE en [-1, 1]: +1 derecha, -1 izquierda.
+   * Combina flechas y stick izquierdo. El ratón ya no gira al
+   * personaje: su movimiento es de la cámara (ver `giroCamara`).
    */
   get girar(): number {
-    let eje = this.stickGirar + this.giroRaton;
+    let eje = this.stickGirar;
     if (this.teclas.has(TECLA_IZQUIERDA)) {
       eje -= 1;
     }
@@ -195,6 +200,24 @@ export class Entrada {
       eje += 1;
     }
     return limitar(eje);
+  }
+
+  /**
+   * Eje de giro de la CÁMARA en [-1, 1]: +1 gira a la derecha.
+   * Combina el movimiento horizontal del ratón y el stick derecho.
+   * No mueve al personaje (eso lo hacen las flechas, ver `girar`).
+   */
+  get giroCamara(): number {
+    return limitar(this.giroCamaraRaton + this.stickCamaraGiro);
+  }
+
+  /**
+   * Eje de inclinación de la CÁMARA en [-1, 1]: +1 cuando el ratón o
+   * el stick derecho van hacia abajo (la cámara sube y mira hacia
+   * abajo). Solo ratón y stick derecho: ni teclado ni stick izquierdo.
+   */
+  get inclinacionCamara(): number {
+    return limitar(this.inclinacionCamaraRaton + this.stickCamaraInclinacion);
   }
 
   /** true mientras el esprint está en curso (1,5 s por defecto). */
@@ -223,8 +246,8 @@ export class Entrada {
 
   /**
    * Avanza los tiempos del esprint, convierte el movimiento del ratón
-   * en eje de giro y lee el mando. Llamar una vez por paso de lógica
-   * antes de leer `avanzar` y `girar`.
+   * en ejes de cámara y lee el mando. Llamar una vez por paso de
+   * lógica antes de leer `avanzar`, `girar` y los ejes de cámara.
    *
    * @param delta Segundos transcurridos desde la última llamada.
    */
@@ -234,14 +257,21 @@ export class Entrada {
       this.tiempoSprint = Math.max(0, this.tiempoSprint - delta);
       this.tiempoEspera = Math.max(0, this.tiempoEspera - delta);
 
-      // --- 2. Giro del ratón: px/s medios desde la última llamada ---
-      // El giro total depende de los píxeles recorridos, no de los FPS.
-      this.giroRaton = limitar(this.pixelesGiro / delta / this.velocidadRatonMaxima);
-      this.pixelesGiro = 0;
+      // --- 2. Ratón → ejes de cámara: px/s medios desde la última llamada ---
+      // El ángulo total depende de los píxeles recorridos, no de los FPS.
+      this.giroCamaraRaton = limitar(
+        this.pixelesCamaraX / delta / this.velocidadRatonMaxima,
+      );
+      this.inclinacionCamaraRaton = limitar(
+        this.pixelesCamaraY / delta / this.velocidadRatonMaxima,
+      );
+      this.pixelesCamaraX = 0;
+      this.pixelesCamaraY = 0;
     } else {
       // Sin tiempo transcurrido no hay velocidad que calcular; los
       // píxeles se conservan para la siguiente llamada.
-      this.giroRaton = 0;
+      this.giroCamaraRaton = 0;
+      this.inclinacionCamaraRaton = 0;
     }
 
     // --- 3. Mando: se consulta en cada actualización ---
@@ -264,10 +294,14 @@ export class Entrada {
 
     this.teclas.clear();
     this.ratonIzquierdo = false;
-    this.pixelesGiro = 0;
-    this.giroRaton = 0;
+    this.pixelesCamaraX = 0;
+    this.pixelesCamaraY = 0;
+    this.giroCamaraRaton = 0;
+    this.inclinacionCamaraRaton = 0;
     this.stickAvanzar = 0;
     this.stickGirar = 0;
+    this.stickCamaraGiro = 0;
+    this.stickCamaraInclinacion = 0;
     this.mandoRB = false;
     this.tiempoSprint = 0;
     this.tiempoEspera = 0;
@@ -327,7 +361,11 @@ export class Entrada {
   };
 
   private readonly manejarMovimiento = (evento: MouseEvent): void => {
-    this.pixelesGiro += evento.movementX;
+    // El MOVIMIENTO del ratón es de la CÁMARA (paso 5): horizontal →
+    // giro, vertical → inclinación. Los botones siguen siendo del
+    // personaje (izquierdo = avanzar, derecho = esprint).
+    this.pixelesCamaraX += evento.movementX;
+    this.pixelesCamaraY += evento.movementY;
   };
 
   /** Impide el menú contextual: el botón derecho es del juego. */
@@ -348,14 +386,15 @@ export class Entrada {
   private readonly manejarDesenfoque = (): void => {
     this.teclas.clear();
     this.ratonIzquierdo = false;
-    this.pixelesGiro = 0;
+    this.pixelesCamaraX = 0;
+    this.pixelesCamaraY = 0;
   };
 
   // ====================================================================
   // Mando
   // ====================================================================
 
-  /** Lee el stick izquierdo y RB del primer mando conectado. */
+  /** Lee los sticks, el giro de cámara y RB del primer mando conectado. */
   private leerMando(): void {
     let mando: Gamepad | null = null;
     if (typeof navigator.getGamepads === 'function') {
@@ -369,6 +408,8 @@ export class Entrada {
     if (mando === null) {
       this.stickAvanzar = 0;
       this.stickGirar = 0;
+      this.stickCamaraGiro = 0;
+      this.stickCamaraInclinacion = 0;
       this.mandoRB = false;
       return;
     }
@@ -377,6 +418,12 @@ export class Entrada {
     // derecha (eje X positivo) = girar a la derecha.
     this.stickGirar = normalizarStick(mando.axes[0] ?? 0, this.zonaMuertaMando);
     this.stickAvanzar = -normalizarStick(mando.axes[1] ?? 0, this.zonaMuertaMando);
+
+    // Stick derecho (paso 5): giro e inclinación de la CÁMARA.
+    // X positiva = girar a la derecha; Y positiva (hacia abajo) =
+    // inclinar hacia abajo. No toca al personaje.
+    this.stickCamaraGiro = normalizarStick(mando.axes[2] ?? 0, this.zonaMuertaMando);
+    this.stickCamaraInclinacion = normalizarStick(mando.axes[3] ?? 0, this.zonaMuertaMando);
 
     // RB: borde de pulsación (libre → pulsada).
     const rbPulsado = mando.buttons[BOTON_RB]?.pressed ?? false;

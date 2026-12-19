@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CONFIG } from '../config';
 import type { Escenario, TipoElemento } from './escenario';
 
 /*
@@ -69,12 +70,6 @@ import type { Escenario, TipoElemento } from './escenario';
  * (gravedad y salto): la misma función alimenta los tres.
  */
 
-/** Altura de la que se lanza el rayo: por encima del punto más alto del terreno (15,56 m). */
-const ORIGEN_RAYO = 500;
-
-/** Longitud del rayo: alcanza hasta y = −500, muy por debajo del suelo (mínimo −4,5 m). */
-const LONGITUD_RAYO = 1000;
-
 /**
  * Desplazamientos (dx, dz) de las 9 sondas del puente: centro, 4
  * axiales y 4 diagonales, a 0,25 m. La separación entre la pareja
@@ -92,13 +87,6 @@ const SONDAS_PUENTE: readonly (readonly [number, number])[] = [
   [-0.25, 0.25],
   [-0.25, -0.25],
 ];
-
-/**
- * Subida máxima al tablero en metros: la cubierta se pisa si no
- * supera `yActual + 0,75`. Medido: escalones de orilla 0,36/0,46 m;
- * lecho del río a 2,55 m por debajo.
- */
-const UMBRAL_SUBIDA = 0.75;
 
 /**
  * Altura de la superficie pisable en unas coordenadas X/Z del mundo.
@@ -148,13 +136,13 @@ export function crearConsultaSuelo(escenario: Escenario): ConsultaSuelo {
   const rayo = new THREE.Raycaster();
   // Límites del rayo: desde el origen (y = 500) hasta y = −500.
   rayo.near = 0;
-  rayo.far = LONGITUD_RAYO;
+  rayo.far = CONFIG.suelo.longitudRayo;
   const origen = new THREE.Vector3();
   const haciaAbajo = new THREE.Vector3(0, -1, 0);
 
   /** Altura del primer golpe desde arriba contra `mallas`, o `null`. */
   const alturaEn = (mallas: THREE.Mesh[], x: number, z: number): number | null => {
-    origen.set(x, ORIGEN_RAYO, z);
+    origen.set(x, CONFIG.suelo.origenRayo, z);
     rayo.set(origen, haciaAbajo);
     const golpe = rayo.intersectObjects(mallas, false)[0];
     // Sin intersección (no hay nada de ese tipo debajo) → null.
@@ -178,7 +166,7 @@ export function crearConsultaSuelo(escenario: Escenario): ConsultaSuelo {
     const yPuente = alturaPuente(x, z);
     // Sin tablero debajo, o por encima del umbral (p. ej. desde el
     // lecho del río): solo manda el terreno.
-    if (yPuente === null || yPuente > yActual + UMBRAL_SUBIDA) {
+    if (yPuente === null || yPuente > yActual + CONFIG.suelo.umbralSubida) {
       return yTerreno;
     }
     // Tablero accesible: la mayor altura entre terreno y puente.

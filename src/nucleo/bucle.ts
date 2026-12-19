@@ -1,3 +1,4 @@
+import { CONFIG } from '../config';
 import type { Escena } from '../mundo/escena';
 
 /*
@@ -20,14 +21,21 @@ import type { Escena } from '../mundo/escena';
  *   cámara) actualizada.
  */
 
-/** Duración de cada paso fijo de lógica: 1/60 de segundo. */
-export const PASO_SEGUNDOS = 1 / 60;
+/*
+ * Los tres parámetros numéricos del bucle (paso fijo, duración
+ * máxima del fotograma y máximo de pasos por fotograma) viven en
+ * src/config.ts; aquí solo se leen. `PASO_SEGUNDOS` se mantiene
+ * exportado como alias para no romper a sus consumidores.
+ */
+
+/** Duración de cada paso fijo de lógica (CONFIG.bucle.paso: 1/60 s). */
+export const PASO_SEGUNDOS = CONFIG.bucle.paso;
 
 /** Duración máxima admitida para un fotograma (segundos). */
-const DURACION_MAXIMA_FOTOGRAMA = 0.25;
+const DURACION_MAXIMA_FOTOGRAMA = CONFIG.bucle.duracionMaximaFotograma;
 
 /** Máximo de pasos de lógica que se ejecutan en un mismo fotograma. */
-const MAX_PASOS_POR_FOTOGRAMA = 5;
+const MAX_PASOS_POR_FOTOGRAMA = CONFIG.bucle.maxPasosPorFotograma;
 
 /** Control del bucle, para poder detenerlo. */
 export interface Bucle {

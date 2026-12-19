@@ -1,36 +1,47 @@
 import * as THREE from 'three';
+import type { Entrada } from './entrada';
+import { CONFIG } from '../config';
 
 /*
- * Cámara en tercera persona de Epic Survival (sesión 4): sustituye a
- * los controles orbitales, que se retiran porque el ratón pertenece al
- * juego (botón izquierdo mantenido = avanzar; movimiento horizontal =
- * girar al personaje, ver src/nucleo/entrada.ts).
+ * Cámara en tercera persona de Epic Survival (paso 5): giro e
+ * inclinación libres + seguimiento suave con retardo. Sustituye a la
+ * cámara rígida de la sesión 4, que solo podía moverse con el
+ * personaje. Modelo C del análisis:
  *
- * La cámara es FIJA respecto del personaje:
+ * - La cámara tiene ESTADO PROPIO (yaw y pitch); no los deriva del
+ *   personaje. El ratón (movimiento X/Y) y el stick derecho del mando
+ *   la giran e inclinan SIN mover al personaje: sus botones siguen
+ *   siendo del personaje (src/nucleo/entrada.ts).
+ * - Las flechas (y el stick izquierdo) giran al personaje con la
+ *   MISMA tasa que a la cámara (CONFIG.movimiento.velocidadGiro), de
+ *   modo que quedan en bloque: si nadie toca el ratón, el yaw de la
+ *   cámara ≡ orientación del personaje y todo se comporta como en la
+ *   sesión 4 (la cámara detrás, el avance hacia donde se mira).
+ * - El personaje NO gira al mover la cámara: solo se alinea con ella
+ *   mientras se desplaza (src/nucleo/movimiento.ts). En reposo
+ *   conserva su orientación.
  *
- * - Siempre detrás de él (en la dirección opuesta a la que avanza),
- *   a una distancia y una altura constantes, mirándole a la altura de
- *   los ojos. No tiene inercia ni suavizado: es rígida por diseño, así
- *   el jugador siempre ve el mismo encuadre.
- * - No admite interacción: no hay órbita, pan ni zoom. La única forma
- *   de mover la cámara es que se mueva el personaje.
- * - Se sitúa en la fase de dibujo (una vez por fotograma) leyendo la
- *   posición y la orientación actuales; al ser rígida, el resultado es
- *   idéntico que actualizarla a paso fijo y así no cuesta nada en la
- *   lógica del juego.
+ * Seguimiento suave: el foco (base del personaje + puntoMira) se
+ * acerca al objetivo con retardo exponencial de constante
+ * `retardoSeguimiento` (τ = 0,1 s). En marcha constante la cámara va
+ * `velocidad × τ` por detrás (0,2 m caminando a 2 m/s): un pequeño
+ * retardo que suaviza los cambios de dirección.
+ *
+ * Posición: esférica alrededor del foco, con radio
+ * `R = hipot(distancia, altura − puntoMira)` e inclinación inicial
+ * `atan2(altura − puntoMira, distancia)`. Esa combinación reproduce
+ * EXACTAMENTE los 4,5 m horizontales y 2,2 m de altura de partida.
+ * El pitch va limitado a [pitchMin, pitchMax]; no hay colisión con el
+ * terreno (fuera de alcance, como las colisiones generales).
+ *
+ * Se actualiza en la fase de LÓGICA (juego.actualizar, paso fijo,
+ * después de entrada.actualizar): los ejes se convierten una sola vez
+ * por paso y la cámara queda en sincronía con el personaje. La mira
+ * apunta siempre al foco suavizado.
  *
  * El cielo sigue funcionando porque es hija de la cámara (ver
  * src/mundo/escena.ts); la niebla y las sombras no dependen de ella.
  */
-
-/** Distancia horizontal detrás del personaje, en metros. */
-const DISTANCIA = 4.5;
-
-/** Altura de la cámara sobre la base del personaje, en metros. */
-const ALTURA = 2.2;
-
-/** Altura (sobre la base) a la que se mira al personaje, en metros. */
-const PUNTO_MIRA = 1.5;
 
 /** Ajustes opcionales de `CamaraTerceraPersona`. */
 export interface OpcionesCamara {
@@ -40,6 +51,14 @@ export interface OpcionesCamara {
   readonly altura?: number;
   /** Altura del punto mirado en metros (1,5). */
   readonly puntoMira?: number;
+  /** Velocidad de giro/inclinación con el eje a tope, en rad/s (π). */
+  readonly sensibilidadGiro?: number;
+  /** Constante de tiempo del seguimiento suave en segundos (0,1). */
+  readonly retardoSeguimiento?: number;
+  /** Inclinación mínima en radianes (−0,175). */
+  readonly pitchMin?: number;
+  /** Inclinación máxima en radianes (1,396). */
+  readonly pitchMax?: number;
 }
 
 export class CamaraTerceraPersona {
@@ -47,51 +66,110 @@ export class CamaraTerceraPersona {
   private readonly camara: THREE.PerspectiveCamera;
   /** Personaje al que se sigue (raíz en la escena). */
   private readonly objetivo: THREE.Object3D;
-  /** Distancia detrás del personaje, en metros. */
-  private readonly distancia: number;
-  /** Altura sobre la base del personaje, en metros. */
-  private readonly altura: number;
-  /** Altura del punto mirado, en metros. */
+  /** Entrada de la que lee los ejes de cámara y las flechas. */
+  private readonly entrada: Entrada;
+  /** Radio de la órbita alrededor del foco, en metros. */
+  private readonly radio: number;
+  /** Altura del punto mirado sobre la base del personaje, en metros. */
   private readonly puntoMira: number;
+  /** Velocidad de giro/inclinación con el eje a tope, en rad/s. */
+  private readonly sensibilidadGiro: number;
+  /** Constante de tiempo del seguimiento suave, en segundos. */
+  private readonly retardoSeguimiento: number;
+  /** Inclinación mínima en radianes. */
+  private readonly pitchMin: number;
+  /** Inclinación máxima en radianes. */
+  private readonly pitchMax: number;
+  /** Punto mirado SUAVIZADO (el que va con retardo). */
+  private readonly foco = new THREE.Vector3();
   /** Vector reutilizado como punto de mira (evita basura por fotograma). */
   private readonly mira = new THREE.Vector3();
+  /** Yaw propio de la cámara en radianes (0 = mirando a +Z). */
+  private yawCamara: number;
+  /** Inclinación en radianes: positiva = cámara por encima del foco. */
+  private pitch: number;
 
   constructor(
     camara: THREE.PerspectiveCamera,
     objetivo: THREE.Object3D,
+    entrada: Entrada,
     opciones: OpcionesCamara = {},
   ) {
     this.camara = camara;
     this.objetivo = objetivo;
-    this.distancia = opciones.distancia ?? DISTANCIA;
-    this.altura = opciones.altura ?? ALTURA;
-    this.puntoMira = opciones.puntoMira ?? PUNTO_MIRA;
+    this.entrada = entrada;
+    const distancia = opciones.distancia ?? CONFIG.camara.distancia;
+    const altura = opciones.altura ?? CONFIG.camara.altura;
+    this.puntoMira = opciones.puntoMira ?? CONFIG.camara.puntoMira;
+    this.radio = Math.hypot(distancia, altura - this.puntoMira);
+    this.sensibilidadGiro = opciones.sensibilidadGiro ?? CONFIG.camara.sensibilidadGiro;
+    this.retardoSeguimiento = opciones.retardoSeguimiento ?? CONFIG.camara.retardoSeguimiento;
+    this.pitchMin = opciones.pitchMin ?? CONFIG.camara.pitchMin;
+    this.pitchMax = opciones.pitchMax ?? CONFIG.camara.pitchMax;
+    // Estado inicial: detrás del personaje con el encuadre histórico
+    // (4,5 m horizontales y 2,2 m de altura, ver cabecera).
+    this.yawCamara = objetivo.rotation.y;
+    this.pitch = Math.atan2(altura - this.puntoMira, distancia);
+    this.foco.set(
+      objetivo.position.x,
+      objetivo.position.y + this.puntoMira,
+      objetivo.position.z,
+    );
     // Ya queda colocada antes de la primera imagen, por si el bucle
     // tardara en ejecutar su primera fase de dibujo.
     this.actualizar(0);
   }
 
+  /** Yaw actual de la cámara en radianes (lo consume el movimiento). */
+  get orientacion(): number {
+    return this.yawCamara;
+  }
+
+  /** Inclinación actual en radianes (positiva = cámara por encima). */
+  get inclinacion(): number {
+    return this.pitch;
+  }
+
   /**
-   * Sita la cámara detrás del personaje y la orienta hacia él.
-   * Llamar una vez por fotograma, antes de renderizar.
+   * Gira, inclina y sigue al personaje con retardo.
+   * Llamar una vez por PASO DE LÓGICA, DESPUÉS de
+   * `entrada.actualizar(paso)` y antes de `movimiento.actualizar`.
    *
-   * @param _dt Segundos del fotograma. Reservado para un posible
-   *            suavizado futuro; hoy la cámara es exactamente rígida.
+   * @param paso Segundos transcurridos (1/60 en el bucle del juego).
    */
-  actualizar(_dt: number): void {
-    const yaw = this.objetivo.rotation.y;
-    // El personaje avanza por su eje Z+ local, que en el mundo es
-    // (sin yaw, 0, cos yaw); detrás es justo lo contrario.
+  actualizar(paso: number): void {
+    // --- 1. Giro: ratón/stick derecho + flechas (bloque con el personaje) ---
+    // Signo: eje +1 (derecha) reduce el yaw, igual que en el personaje.
+    this.yawCamara -= this.entrada.giroCamara * this.sensibilidadGiro * paso;
+    // Las flechas (eje `girar`) mueven la cámara con la MISMA fórmula
+    // y tasa que al personaje (movimiento.ts): así quedan en bloque y
+    // sin ratón yawCamara ≡ orientación del personaje.
+    this.yawCamara -= this.entrada.girar * CONFIG.movimiento.velocidadGiro * paso;
+
+    // --- 2. Inclinación: solo ratón/stick derecho ---
+    // +1 = ratón/stick hacia abajo → la cámara sube y mira hacia abajo.
+    this.pitch += this.entrada.inclinacionCamara * this.sensibilidadGiro * paso;
+    this.pitch = Math.min(Math.max(this.pitch, this.pitchMin), this.pitchMax);
+
+    // --- 3. Seguimiento suave: el foco va con retardo exponencial ---
+    let factor = 0;
+    if (paso > 0) {
+      factor = this.retardoSeguimiento > 0
+        ? 1 - Math.exp(-paso / this.retardoSeguimiento)
+        : 1;
+    }
+    this.foco.x += (this.objetivo.position.x - this.foco.x) * factor;
+    this.foco.y += (this.objetivo.position.y + this.puntoMira - this.foco.y) * factor;
+    this.foco.z += (this.objetivo.position.z - this.foco.z) * factor;
+
+    // --- 4. Posición esférica alrededor del foco + mira ---
+    const horizontal = Math.cos(this.pitch) * this.radio;
+    const vertical = Math.sin(this.pitch) * this.radio;
     this.camara.position.set(
-      this.objetivo.position.x - Math.sin(yaw) * this.distancia,
-      this.objetivo.position.y + this.altura,
-      this.objetivo.position.z - Math.cos(yaw) * this.distancia,
+      this.foco.x - Math.sin(this.yawCamara) * horizontal,
+      this.foco.y + vertical,
+      this.foco.z - Math.cos(this.yawCamara) * horizontal,
     );
-    this.mira.set(
-      this.objetivo.position.x,
-      this.objetivo.position.y + this.puntoMira,
-      this.objetivo.position.z,
-    );
-    this.camara.lookAt(this.mira);
+    this.camara.lookAt(this.mira.copy(this.foco));
   }
 }
