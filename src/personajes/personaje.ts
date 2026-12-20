@@ -6,6 +6,7 @@ import { cargarPersonajes } from './carga';
 import type { RecursosPersonajes } from './carga';
 import type { ConfiguracionPersonaje } from './configuraciones';
 import { COLOR_CHALECO, COLOR_PANTALON, PRENDAS, obtenerGeometriasPrendas } from './ropa';
+import { CONFIG } from '../config';
 
 /*
  * Clase común de personaje (sesión 3, paso 2 + ajustes).
@@ -44,9 +45,6 @@ import { COLOR_CHALECO, COLOR_PANTALON, PRENDAS, obtenerGeometriasPrendas } from
  * clampWhenFinished deja la acción con peso 1 y el fadeOut la apaga al
  * terminar el fundido; reset() la reactiva para repetirla).
  */
-
-/** Duración por defecto de los fundidos entre animaciones. */
-const FUSION_SEGUNDOS = 0.25;
 
 /** Matriz identidad: el mismo bindMatrix que usa GLTFLoader. */
 const IDENTIDAD = new THREE.Matrix4();
@@ -206,7 +204,7 @@ export class Personaje {
    * @param clip Idle_Loop | Walk_Loop | Sprint_Loop | Death01.
    * @param fundido Duración del fundido en segundos (0 = cambio seco).
    */
-  reproducir(clip: NombreClip, fundido = FUSION_SEGUNDOS): void {
+  reproducir(clip: NombreClip, fundido: number = CONFIG.animacion.fusionSegundos): void {
     const siguiente = this.acciones.get(clip);
     if (siguiente === undefined || siguiente === this.accionActual) {
       return;

@@ -951,3 +951,39 @@ Crea o modifica únicamente los archivos identificados en el análisis:
 Antes de implementar, indica brevemente los cambios previstos. Después realiza los cambios y verifica TypeScript, build y las pruebas existentes. Actualiza o añade pruebas para el giro e inclinación de cámara, movimiento relativo, seguimiento suave y conservación de los controles actuales.
 
 No modifiques modelos, Blender, documentación ni otros archivos. No hagas commits ni pushes.
+
+### Paso 6 - Los números, juntos
+
+//En mi juego, los personajes no saltan, así que de momento no necesito implementar salto ni tampoco gravedad. Primero pido un análisis para conocer la situación actual:
+
+Ahora quiero centralizar en src/config.ts todos los parámetros de configuración del juego, como las velocidades, la aceleración, el giro, la cámara y los controles, para poder ajustar su comportamiento desde un único archivo:
+1. Examina `src/config.ts` y comprueba qué parámetros están centralizados.
+2. Revisa el resto de `src/` para localizar valores numéricos de configuración que sigan repartidos por el código.
+3. Comprueba especialmente velocidades, aceleración, giro, cámara, entrada y bucle.
+4. Distingue los parámetros configurables de los valores numéricos propios de cálculos, geometría o algoritmos que no necesitan centralizarse.
+5. Comprueba que los valores centralizados se utilizan realmente desde `CONFIG`.
+6. Indica si hay parámetros duplicados, inconsistencias o valores pendientes de centralizar.
+
+**Importante:**
+- No implementaremos salto ni gravedad por ahora.
+- La gravedad se estudiará cuando incorporemos físicas y eventos.
+- No añadas parámetros para mecánicas todavía inexistentes.
+- No modifiques ni crees archivos.
+- No hagas commits ni pushes.
+
+Entrega un informe breve con las comprobaciones realizadas, los posibles ajustes pendientes y tu propuesta.
+
+//Prompt para implementar cambios:
+
+Implementa la propuesta para los pendientes detectados en el informe:
+
+1. Añade una sección `animacion` en `src/config.ts` con `fusionSegundos: 0.25`.
+2. Modifica `src/personajes/personaje.ts` para utilizar `CONFIG.animacion.fusionSegundos` en lugar de la constante local `FUSION_SEGUNDOS`.
+3. Mantén el límite `0.9` de la zona muerta como invariante interno, sin moverlo a CONFIG.
+4. Corrige el comentario de cabecera de `config.ts` para describir correctamente su alcance.
+
+No añadas parámetros de salto, gravedad ni físicas.
+Modifica únicamente `src/config.ts` y `src/personajes/personaje.ts`.
+
+Antes de implementar, indica brevemente los cambios previstos. Después verifica TypeScript, build y las pruebas existentes.
+No modifiques documentación ni otros archivos. No hagas commits ni pushes.

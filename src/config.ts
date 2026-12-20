@@ -1,18 +1,23 @@
 /*
- * Parámetros numéricos de Epic Survival (paso 5).
+ * Parámetros numéricos de Epic Survival.
  *
- * Todos los números ajustables del juego viven aquí, agrupados por
- * módulo: entrada, cámara, movimiento, suelo y bucle. Cada módulo
- * importa `CONFIG` y lo usa como valor por defecto de sus opciones
- * (`opciones.x ?? CONFIG.seccion.x`), de modo que las pruebas y los
- * futuros ajustes pueden sobrescribir cualquier parámetro sin tocar
- * el código del sistema.
+ * Aquí viven los parámetros AJUSTABLES del juego, agrupados por
+ * sistema: entrada, cámara, movimiento, animación, suelo y bucle.
+ * Cada módulo importa `CONFIG` y lo usa como valor por defecto de sus
+ * opciones (`opciones.x ?? CONFIG.seccion.x`), de modo que las pruebas
+ * y los futuros ajustes pueden sobrescribir cualquier parámetro sin
+ * tocar el código del sistema.
  *
- * Quedan FUERA las luces y la configuración gráfica (escena.ts,
- * texturas.ts, cielo.ts, entorno.ts): son parámetros del renderer,
- * no del juego. Tampoco los códigos de tecla y de botón (entrada.ts):
- * son identificadores del contrato con el dispositivo, no números
- * ajustables.
+ * Quedan FUERA, por naturaleza:
+ *
+ * - Las luces y la configuración gráfica (escena.ts, texturas.ts,
+ *   cielo.ts, entorno.ts): son parámetros del renderer, no del juego.
+ * - Los códigos de tecla y de botón (entrada.ts): identificadores del
+ *   contrato con el dispositivo, no números ajustables.
+ * - Los invariantes de validez (p. ej. el tope 0,9 de la zona muerta
+ *   del mando) y los valores de geometría o algoritmo (sondas del
+ *   puente, tolerancias, magnitudes derivadas como el radio y la
+ *   inclinación inicial de la cámara): no son ajustes de juego.
  */
 export const CONFIG = {
   /** Entrada: esprint, conversión del ratón y zona muerta del mando. */
@@ -70,6 +75,12 @@ export const CONFIG = {
     velocidadGiro: Math.PI,
     /** Velocidad (m/s) a partir de la cual se considera que se camina. */
     umbralAnimacion: 0.05,
+  },
+
+  /** Animación del personaje (personaje.ts). */
+  animacion: {
+    /** Duración por defecto de los fundidos entre clips, en segundos. */
+    fusionSegundos: 0.25,
   },
 
   /** Consulta de la superficie pisable (suelo.ts). */
