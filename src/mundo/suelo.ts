@@ -17,9 +17,9 @@ import type { Escenario, TipoElemento } from './escenario';
  *   abajo.
  *
  * El AGUA queda fuera de las dos: el personaje vadea el río apoyado
- * en su lecho, no sobre la superficie. No hay colisiones todavía:
- * las barandillas no bloquean al personaje, solo se evita que su
- * altura (2,93 m) determine la superficie pisable.
+ * en su lecho, no sobre la superficie. Las colisiones ya las resuelve
+ * el mundo físico (src/fisica/mundo.ts): aquí solo se evita que la
+ * altura de las barandillas (2,93 m) determine la superficie pisable.
  *
  * --- Por qué 9 sondas en el puente ---
  *
@@ -64,10 +64,11 @@ import type { Escenario, TipoElemento } from './escenario';
  * - `null` cuando no hay superficie debajo (p. ej. fuera del mundo):
  *   el llamador conserva su altura (con gravedad futura, caería).
  *
- * El tipo `ConsultaSuelo` es el contrato que consumen el controlador
- * de movimiento (pegar a la superficie en el paso 4) y la colocación
- * inicial de main.ts; más adelante lo usará el sistema de físicas
- * (gravedad y salto): la misma función alimenta los tres.
+ * El tipo `ConsultaSuelo` es el contrato que consume la colocación
+ * inicial de main.ts (el controlador de movimiento ya no lo usa: la
+ * altura en cada paso la resuelve el controlador físico del
+ * personaje, src/jugador/control.ts); más adelante lo usará el
+ * sistema de caídas (gravedad y salto).
  */
 
 /**

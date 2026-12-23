@@ -1,6 +1,6 @@
 import type { Entrada } from './entrada';
 import type { Personaje } from '../personajes/personaje';
-import type { ConsultaSuelo } from '../mundo/suelo';
+import type { ControlPersonaje } from '../jugador/control';
 import { CONFIG } from '../config';
 
 /*
@@ -41,16 +41,19 @@ import { CONFIG } from '../config';
  * el fundido y ya no hace nada si el clip no cambia. `Death01` queda
  * fuera: la muerte la disparará el sistema de vidas (fuera de alcance).
  *
- * Altura: no hay salto ni gravedad por ahora (docs/diseno.md:
- * pendiente). En cada paso, después de la traslación horizontal, se
- * consulta la superficie pisable en la nueva X/Z pasando también la
- * altura actual (`ConsultaSuelo`, ver src/mundo/suelo.ts): con ella
- * la consulta decide si un tablero de puente es accesible desde
- * donde pisa el personaje (subir/bajar) o si debe seguir por el
- * terreno. Si devuelve null (no hay superficie) se conserva la
- * altura actual. El controlador solo recibe la función: no conoce
- * raycasts ni escena. Requiere llamadas a `actualizar(paso)` una vez
- * por paso fijo, DESPUÉS de `entrada.actualizar(paso)`.
+ * Altura y colisiones: no hay salto ni gravedad por ahora
+ * (docs/diseno.md: pendiente). En cada paso, la traslación
+ * horizontal NO se suma directamente: se entrega como desplazamiento
+ * deseado al controlador físico inyectado (`ControlPersonaje`, ver
+ * src/jugador/control.ts), que la resuelve contra el escenario real
+ * (autostep para escalones, snap-to-ground para pendientes, recorte
+ * contra paredes y rampas) y devuelve la posición final de los pies.
+ * Este módulo solo la copia al objeto del personaje, manteniendo
+ * sincronizados cápsula y modelo. El controlador no conoce la
+ * entrada, la cámara ni la animación: la física se queda en su
+ * sitio. Requiere llamadas a `actualizar(paso)` una vez por paso
+ * fijo, DESPUÉS de `entrada.actualizar(paso)` y ANTES del
+ * `mundo.step()` de main.ts.
  */
 
 /** Ajustes opcionales de `ControladorMovimiento`. */
@@ -103,8 +106,8 @@ export class ControladorMovimiento {
   private readonly personaje: Personaje;
   /** Entrada de la que se leen los ejes y el estado del esprint. */
   private readonly entrada: Entrada;
-  /** Consulta de la altura del terreno (se inyecta desde main.ts). */
-  private readonly suelo: ConsultaSuelo;
+  /** Control físico del personaje (se inyecta desde main.ts). */
+  private readonly control: ControlPersonaje;
   /** Orientación de la cámara (se inyecta desde main.ts). */
   private readonly getOrientacionCamara: () => number;
   /** Velocidad normal de marcha, en m/s. */
@@ -126,13 +129,13 @@ export class ControladorMovimiento {
   constructor(
     personaje: Personaje,
     entrada: Entrada,
-    suelo: ConsultaSuelo,
+    control: ControlPersonaje,
     getOrientacionCamara: () => number,
     opciones: OpcionesMovimiento = {},
   ) {
     this.personaje = personaje;
     this.entrada = entrada;
-    this.suelo = suelo;
+    this.control = control;
     this.getOrientacionCamara = getOrientacionCamara;
     this.velocidadMarcha = opciones.velocidadMarcha ?? CONFIG.movimiento.velocidadMarcha;
     this.velocidadSprint = opciones.velocidadSprint ?? CONFIG.movimiento.velocidadSprint;
@@ -202,29 +205,36 @@ export class ControladorMovimiento {
     const tasa = creciendo ? this.aceleracion : this.freno;
     this.velocidad = acercar(this.velocidad, objetivo, tasa, paso);
 
-    // --- 3. Traslación horizontal: según la orientación de la CÁMARA ---
+    // --- 3. Traslación: según la orientación de la CÁMARA ---
     // La dirección la marca `yawCamara` (paso 5), no la del personaje:
     // así al avanzar el desplazamiento es relativo a la cámara y el
     // personaje se acaba alineando con él (paso 1). La convención es
     // la misma que la de translateZ: hacia delante = (sin yaw, cos yaw).
-    // Como solo hay yaw (sin inclinación), el desplazamiento es
-    // horizontal: la altura la fija el paso 4.
-    const posicion = this.personaje.objeto.position;
+    // Como solo hay yaw (sin inclinación), el desplazamiento deseado
+    // es horizontal (y = 0: no hay salto ni gravedad).
+    //
+    // No se suma a la posición: se ENTREGA al controlador físico
+    // (src/jugador/control.ts), que lo resuelve contra el escenario
+    // (escalones, pendientes, paredes) y devuelve la posición final
+    // de los pies. Así este módulo no duplica lógica de altura ni de
+    // colisión: marcha, sprint, aceleración, freno y giro siguen
+    // siendo suyos; el choque, de la física.
     const avance = this.velocidad * paso;
     const yawCamara = this.getOrientacionCamara();
-    posicion.x += Math.sin(yawCamara) * avance;
-    posicion.z += Math.cos(yawCamara) * avance;
+    this.control.desplazar({
+      x: Math.sin(yawCamara) * avance,
+      y: 0,
+      z: Math.cos(yawCamara) * avance,
+    });
 
-    // --- 4. Altura: pegar a la superficie consultada en la nueva X/Z ---
-    // La traslación anterior es horizontal, así que `posicion.y` sigue
-    // siendo la altura de la que pisa: se pasa como referencia para
-    // decidir, por ejemplo, si un tablero de puente es accesible.
-    const altura = this.suelo(posicion.x, posicion.z, posicion.y);
-    // null = no hay superficie debajo: se conserva la altura actual
-    // (con gravedad futura, este es el caso de seguir cayendo).
-    if (altura !== null) {
-      posicion.y = altura;
-    }
+    // --- 4. Sincronizar el modelo con la posición física ---
+    // La cápsula manda: se copian sus pies al objeto animado para
+    // que modelo, cámara y física compartan el mismo punto. (La
+    // altura ya la resolvió el controlador en el paso 3: autostep y
+    // snap-to-ground.)
+    const p = this.control.posicion;
+    const posicion = this.personaje.objeto.position;
+    posicion.set(p.x, p.y, p.z);
 
     // --- 5. Animación según el estado real del movimiento ---
     this.actualizarAnimacion();

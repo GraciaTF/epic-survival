@@ -6,14 +6,17 @@ import { CamaraTerceraPersona } from './nucleo/camara';
 import { Entrada } from './nucleo/entrada';
 import { ControladorMovimiento } from './nucleo/movimiento';
 import { crearConsultaSuelo } from './mundo/suelo';
+import { crearMundoFisico } from './fisica/mundo';
+import { crearControladorPersonaje } from './jugador/control';
 import { buscarConfiguracion } from './personajes/configuraciones';
 import { Personaje } from './personajes/personaje';
 
 // Epic Survival — punto de entrada y raíz de composición.
-// Aquí se ensamblan los sistemas del juego (escena, entrada, personaje,
-// movimiento y cámara) y se pasan al bucle, que ejecuta la lógica a
-// pasos fijos de 1/60 s y la presentación una vez por fotograma
-// (ver src/nucleo/bucle.ts).
+// Aquí se ensamblan los sistemas del juego (escena, entrada, mundo
+// físico, personaje, controlador físico del personaje, movimiento y
+// cámara) y se pasan al bucle, que ejecuta la lógica a pasos fijos
+// de 1/60 s y la presentación una vez por fotograma (ver
+// src/nucleo/bucle.ts).
 
 const escena = await crearEscena();
 
@@ -42,10 +45,23 @@ console.log(
 const entrada = new Entrada();
 
 // --- Consulta de la superficie pisable ---
-// Raycast vertical contra terreno y puentes (sin agua): alimenta la
-// colocación inicial y el pegado a la superficie de cada paso de
-// movimiento (src/mundo/suelo.ts).
+// Raycast vertical contra terreno y puentes (sin agua): calcula la
+// altura de aparición del personaje (src/mundo/suelo.ts). En cada
+// paso de lógica la altura ya la resuelve el controlador físico
+// con el trimesh del mundo de Rapier.
 const suelo = crearConsultaSuelo(escena.escenario);
+
+// --- Mundo físico del escenario (Rapier) ---
+// Único trimesh estático con lo que bloquea o es pisable: terreno,
+// puentes, troncos de los árboles en pie y rocas obstáculo
+// (src/fisica/mundo.ts). Se crea antes que el personaje porque su
+// cápsula vivirá dentro de este mundo.
+const fisica = await crearMundoFisico(escena.escenario);
+const t = fisica.triangulos;
+console.log(
+  `Mundo físico: ${t.total} triángulos ` +
+    `(terreno=${t.terreno}, puente=${t.puente}, arbol=${t.arbol}, roca=${t.roca}).`,
+);
 
 // --- Personaje jugador: Leñador ---
 const configuracion = buscarConfiguracion('lenador');
@@ -53,12 +69,33 @@ if (configuracion === undefined) {
   throw new Error('No se encontró la configuración "lenador".');
 }
 const personaje = await Personaje.crear(configuracion);
-// Punto de salida sobre el terreno: altura real en (0,0) (0,768 m) y,
-// si no hubiera superficie, 0. El tercer argumento es la altura actual
-// del personaje (0 al nacer; el spawn queda lejos de cualquier puente).
-// Se resuelve ANTES del primer fotograma para que la primera imagen ya
-// salga con el personaje encima del suelo y la cámara a su altura.
-personaje.objeto.position.set(0, suelo(0, 0, 0) ?? 0, 0);
+
+// --- Punto de aparición y control físico del personaje ---
+// Aparición en (0, −1,5): 1,5 m al sur del origen y FUERA de la
+// huella del puente (medido: en (0,0) la cápsula de 1,82 m queda
+// bloqueada bajo la cubierta, que solo deja 1,30 m de libre). La
+// altura es la del terreno en ese punto (si no hubiera, 0); el
+// tercer argumento es la altura actual (0 al nacer).
+// Se resuelve ANTES del primer fotograma para que la primera imagen
+// ya salga con el personaje encima del suelo y la cámara a su altura.
+const alturaAparicion = suelo(0, -1.5, 0) ?? 0;
+
+// Una cápsula y un KinematicCharacterController propios (cada
+// personaje llama a esta función con su punto de aparición; ver
+// src/jugador/control.ts).
+const control = crearControladorPersonaje(fisica.mundo, {
+  x: 0,
+  y: alturaAparicion,
+  z: -1.5,
+});
+// Primer paso del mundo: Rapier solo refresca su índice de consultas
+// al dar un paso; sin él, el primer desplazar no vería el escenario.
+fisica.mundo.step();
+
+// Sincronización inicial: el modelo parte exactamente de los pies de
+// la cápsula.
+const posicionAparicion = control.posicion;
+personaje.objeto.position.set(posicionAparicion.x, posicionAparicion.y, posicionAparicion.z);
 escena.scene.add(personaje.objeto);
 
 // --- Sistemas que consume el bucle ---
@@ -70,7 +107,7 @@ const camara = new CamaraTerceraPersona(escena.camera, personaje.objeto, entrada
 const movimiento = new ControladorMovimiento(
   personaje,
   entrada,
-  suelo,
+  control,
   () => camara.orientacion,
 );
 
@@ -85,6 +122,13 @@ const juego: Juego = {
     entrada.actualizar(paso);
     camara.actualizar(paso);
     movimiento.actualizar(paso);
+    // El mundo físico avanza UNA vez por paso fijo, DESPUÉS del
+    // movimiento: el controlador ya pidió su nueva posición
+    // (setNextKinematicTranslation) y `step` la aplica y refresca el
+    // índice de consultas para el paso siguiente. El timestep de
+    // Rapier se sincroniza con el paso fijo del bucle.
+    fisica.mundo.timestep = paso;
+    fisica.mundo.step();
     // Futuro: peligros, colisiones, vidas...
   },
   dibujar(dt) {

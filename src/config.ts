@@ -2,7 +2,8 @@
  * Parámetros numéricos de Epic Survival.
  *
  * Aquí viven los parámetros AJUSTABLES del juego, agrupados por
- * sistema: entrada, cámara, movimiento, animación, suelo y bucle.
+ * sistema: entrada, cámara, movimiento, animación, suelo, física,
+ * control del personaje y bucle.
  * Cada módulo importa `CONFIG` y lo usa como valor por defecto de sus
  * opciones (`opciones.x ?? CONFIG.seccion.x`), de modo que las pruebas
  * y los futuros ajustes pueden sobrescribir cualquier parámetro sin
@@ -16,8 +17,10 @@
  *   contrato con el dispositivo, no números ajustables.
  * - Los invariantes de validez (p. ej. el tope 0,9 de la zona muerta
  *   del mando) y los valores de geometría o algoritmo (sondas del
- *   puente, tolerancias, magnitudes derivadas como el radio y la
- *   inclinación inicial de la cámara): no son ajustes de juego.
+ *   puente, tolerancias, la inclinación inicial de la cámara): no son
+ *   ajustes de juego. La geometría de la cápsula SÍ está aquí porque
+ *   es el volumen con el que el personaje choca (hitbox): determina
+ *   qué huecos atraviesa y contra qué se detiene.
  */
 export const CONFIG = {
   /** Entrada: esprint, conversión del ratón y zona muerta del mando. */
@@ -101,10 +104,58 @@ export const CONFIG = {
   fisica: {
     /**
      * Aceleración de la gravedad en m/s² sobre el eje Y (negativa, hacia
-     * abajo). Todavía no actúa sobre el personaje: la física todavía no
-     * está conectada al bucle ni a la consulta del suelo.
+     * abajo). El mundo ya avanza con el bucle, pero la gravedad solo
+     * afecta a los cuerpos dinámicos: la cápsula del personaje es
+     * cinemática y su altura la resuelven el snap-to-ground y el
+     * autostep (sin salto ni caídas por ahora; ver docs/diseno.md).
      */
     gravedad: -9.81,
+  },
+
+  /**
+   * Controlador físico del personaje (src/jugador/control.ts).
+   *
+   * La cápsula es el volumen con el que el personaje choca contra el
+   * escenario. Su geometría (alto y radio) es un ajuste de juego:
+   * cambia qué huecos atraviesa y contra qué se detiene. Los ángulos
+   * y distancias son los que reparte el `KinematicCharacterController`
+   * de Rapier al resolver cada desplazamiento.
+   */
+  jugador: {
+    /** Alto total de la cápsula en m (medido: el modelo mide 1,820). */
+    alto: 1.82,
+    /** Radio de la cápsula en m (medido: 0,30 deja el cuerpo inscrito). */
+    radio: 0.3,
+    /** Separación que el controlador conserva de los obstáculos, en m. */
+    offset: 0.01,
+    /** Escalón que se sube de un solo movimiento (autostep), en m. */
+    autostep: 0.35,
+    /** Ancho mínimo de un escalón para poder subirlo, en m. */
+    autostepAncho: 0.2,
+    /**
+     * Distancia de pegado al suelo (snap-to-ground), en m. Debe cubrir
+     * el mayor salto que se pueda dar caminando: la bajada de la
+     * cubierta del puente al terreno mide 1,46 m. Medido: con 0,5 o
+     * 1,0 la cápsula queda flotando al pasar un borde de 1,46 m; con
+     * 1,5 o más baja y sigue el suelo en todos los pasos.
+     */
+    snapSuelo: 2,
+    /** Pendiente máxima que se puede subir, en grados (orilla: 33°). */
+    pendienteSubida: 60,
+    /** Pendiente a partir de la que se resbala, en grados. */
+    pendienteResbalo: 80,
+    /**
+     * Bits de grupo de interacción (InteractionGroups de Rapier): la
+     * cápsula pertenece a `personaje` y su máscara solo admite
+     * `escenario`, así que dos cápsulas NO generan contacto físico (no
+     * se empujan). El filtro del controlador sí incluye ambos grupos,
+     * de modo que cada personaje ve a los demás como obstáculo (no se
+     * atraviesan). Ver src/jugador/control.ts.
+     */
+    grupos: {
+      escenario: 1 << 0,
+      personaje: 1 << 1,
+    },
   },
 
   /** Bucle de ejecución (bucle.ts). */

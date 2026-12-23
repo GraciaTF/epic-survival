@@ -1074,3 +1074,22 @@ Modifica `src/fisica/mundo.ts` para incorporar también las seis rocas `roca_obs
 Verifica TypeScript, build y el recuento final de triángulos. Informa del resultado y de los archivos modificados.
 
 No hagas commits ni pushes.
+
+// Prompt para el paso 2: el controlador físico del personaje:
+
+Implementa el controlador físico del personaje con Rapier en `src/jugador/control.ts` e intégralo con el movimiento existente.
+
+1. Crea `src/jugador/control.ts` con una cápsula independiente y un controlador por personaje.
+2. Resuelve las colisiones con terreno, rocas, troncos, puentes, paredes, rampas y escalones.
+3. Configura `autostep` de 0,35 m y *snap-to-ground*.
+4. Los personajes no se atraviesan pero tampoco se empujan: configura las interacciones entre sus cápsulas.
+5. Integra la marcha, el sprint, la aceleración, el freno y el giro existentes sin duplicar ni contradecir su lógica.
+6. Mantén sincronizados la cápsula y el modelo animado.
+7. No implementes salto, embestida, muelles ni empujones.
+8. No implementes detección de caídas fuera del escenario ni consecuencias de impactos.
+9. Conserva la separación entre física, movimiento, entrada y animación; los parámetros ajustables van en `src/config.ts`.
+10. Explica antes de modificar la integración.
+
+Verifica TypeScript, build y las pruebas. Sin commits ni pushes.
+
+// Durante la sesión elegí el punto de aparición (0, −1,5): en (0,0) la cápsula de 1,82 m quedaba bloqueada bajo el puente (1,30 m de libre). También fijé `snapSuelo = 2` tras medir que con 0,5 o 1,0 la cápsula quedaba flotando al bajar el salto real del puente (1,46 m).
