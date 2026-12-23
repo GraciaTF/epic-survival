@@ -97,6 +97,16 @@ export const CONFIG = {
     umbralSubida: 0.75,
   },
 
+  /** Mundo físico con Rapier (src/fisica/mundo.ts). */
+  fisica: {
+    /**
+     * Aceleración de la gravedad en m/s² sobre el eje Y (negativa, hacia
+     * abajo). Todavía no actúa sobre el personaje: la física todavía no
+     * está conectada al bucle ni a la consulta del suelo.
+     */
+    gravedad: -9.81,
+  },
+
   /** Bucle de ejecución (bucle.ts). */
   bucle: {
     /** Duración de cada paso fijo de lógica, en segundos (1/60). */

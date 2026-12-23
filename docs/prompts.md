@@ -987,3 +987,90 @@ Modifica únicamente `src/config.ts` y `src/personajes/personaje.ts`.
 
 Antes de implementar, indica brevemente los cambios previstos. Después verifica TypeScript, build y las pruebas existentes.
 No modifiques documentación ni otros archivos. No hagas commits ni pushes.
+
+//PROBLEMAS DE LA SESIÓN //
+Al subir a GitPages, compruebo que el juego no se ve. En la consola del navegador averiguo que no se están encontrando los personajes, prompt para opencode:
+
+Investiga por qué Epic Survival muestra una pantalla negra en GitHub Pages.
+En la consola aparecen errores 404 al cargar los modelos y animaciones de Quaternius desde la carpeta `personajes/`. El escenario jungla.glb sí carga correctamente.
+
+Comprueba:
+1. Si los modelos, animaciones, peinados y texturas existen en el proyecto.
+2. Si esos archivos están incluidos en Git y se han subido a GitHub.
+3. Si `.gitignore` excluye alguno de esos recursos.
+4. Si las rutas utilizadas por los cargadores coinciden exactamente con las ubicaciones y nombres reales.
+5. Si la configuración de Vite y GitHub Pages afecta a esas rutas.
+
+No modifiques ni crees archivos. No hagas commits ni pushes.
+Entrega un diagnóstico indicando la causa concreta de los errores 404 y la solución mínima recomendada.
+
+//Los personajes no estaban dentro de public y por eso Vite no los cargaba.
+
+## Sesión 4
+
+### Paso 1 - El mundo físico
+
+//Primero le pido que analice qué tenemos:
+
+Audita el proyecto Epic Survival para incorporar Rapier.
+**Solo lectura. No modifiques ni crees archivos.**
+Comprueba:
+1. Cómo se cargan actualmente los escenarios GLB.
+2. Cómo se identifican y recuperan las mallas marcadas con `colision` en Blender.
+3. Qué tipos de elementos tienen actualmente esa marca.
+4. Cómo se construye actualmente la consulta del suelo y cómo se gestionan los puentes.
+5. Si existen plataformas u otros elementos móviles que necesiten cuerpos cinemáticos.
+6. Si Rapier ya está instalado o aparece en alguna parte del proyecto.
+
+Devuelve un diagnóstico breve con los archivos implicados, cómo funciona actualmente el sistema y qué habría que adaptar para incorporar Rapier sin romper el movimiento, el suelo ni los puentes.
+
+No implementes nada ni hagas commits o pushes.
+
+//Me quedan algunas dudas sobre los árboles, y como son un elemento importante en el juego, le pido que analice:
+
+Investiga qué contiene exactamente el único elemento de tipo `arbol` con `colision=true` del archivo `modelos/jungla.glb`.
+
+**Solo lectura. No modifiques ni crees archivos.**
+Comprueba:
+1. Su nombre e identificador dentro del GLB.
+2. Cuántos nodos y mallas contiene.
+3. Si agrupa varios árboles o representa un único árbol.
+4. Qué geometrías y materiales contiene.
+5. Si es posible distinguir los troncos de las copas mediante los materiales o la estructura de las mallas.
+6. Si existen otros árboles en el GLB que no estén marcados para colisión.
+Devuelve un diagnóstico breve que permita saber cómo generar las colisiones de los árboles normales sin bloquear la vegetación ni las copas.
+
+No implementes nada ni hagas commits o pushes.
+
+//Pasamos a la implementación:
+
+Implementa la incorporaración de Rapier y crea `src/fisica/mundo.ts`.
+
+1. Instala `@dimforge/rapier3d-compat` como dependencia real, respetando AGENTS.md.
+2. Inicializa Rapier de forma asíncrona.
+3. Crea el mundo físico y su gravedad.
+4. Construye un único collider trimesh estático con el terreno, los puentes y exclusivamente la primitiva de material `tronco` del objeto `arboles_decorativos`.
+5. No incluyas las copas ni la vegetación sin colisión.
+6. Mantén los ocho árboles caíbles fuera del collider general: necesitarán cuerpos independientes para poder caer posteriormente.
+7. Investiga las seis rocas marcadas con colisión y no las incorpores sin comprobar qué elementos representan.
+8. No modifiques todavía el controlador del personaje, el movimiento ni la consulta del suelo.
+9. Mantén la arquitectura y el estilo del proyecto. Añade únicamente lo necesario para este paso.
+
+Verifica TypeScript y build. Informa de los archivos modificados, la geometría incorporada al collider y cualquier problema encontrado.
+
+No hagas commits ni pushes.
+
+// Prompt para incorporar las rocas:
+
+Modifica `src/fisica/mundo.ts` para incorporar también las seis rocas `roca_obstaculo_01..06` al collider trimesh estático general.
+
+1. Localiza los seis elementos mediante sus identificadores o propiedades existentes.
+2. Incorpora sus geometrías respetando sus transformaciones `matrixWorld`.
+3. Mantén un único cuerpo fijo y un único colisionador trimesh.
+4. Conserva todo lo ya incorporado: terreno, puentes y exclusivamente los troncos de los árboles decorativos.
+5. No incluyas copas, vegetación ni los ocho árboles caíbles.
+6. No modifiques ningún otro archivo.
+
+Verifica TypeScript, build y el recuento final de triángulos. Informa del resultado y de los archivos modificados.
+
+No hagas commits ni pushes.
