@@ -108,8 +108,12 @@ function normalizarStick(valor: number, zonaMuerta: number): number {
 export class Entrada {
   /** Duración del esprint, en segundos. */
   private readonly duracionSprint: number;
-  /** Espera tras activar el esprint, en segundos. */
-  private readonly esperaSprint: number;
+  /**
+   * Espera tras activar el esprint, en segundos. No es `readonly`:
+   * las botas de velocidad la reducen (5 → 3) mediante
+   * `fijarEsperaSprint`; la lógica del temporizador no cambia.
+   */
+  private esperaSprint: number;
   /** Velocidad del ratón (px/s) que produce el giro máximo. */
   private readonly velocidadRatonMaxima: number;
   /** Zona muerta del stick del mando. */
@@ -450,5 +454,23 @@ export class Entrada {
     // La espera cuenta desde la activación (diseno.md §4).
     this.tiempoEspera = this.esperaSprint;
     this.notificar?.('sprint');
+  }
+
+  /**
+   * Fija la espera que empezará a contar en las PRÓXIMAS activaciones
+   * del esprint: es la integración de las botas de velocidad (5 → 3 s,
+   * diseno.md §3.4), que llega como efecto `adquirido` desde las
+   * reglas vía main.ts. Solo cambia este parámetro: la lógica del
+   * temporizador y la duración del esprint (1,5 s) no se tocan, y una
+   * espera ya en curso no se recalcula.
+   *
+   * @param segundos Nueva espera en segundos (≥ 0).
+   * @throws Si no es un número finito o es negativo.
+   */
+  fijarEsperaSprint(segundos: number): void {
+    if (!Number.isFinite(segundos) || segundos < 0) {
+      throw new Error(`Espera del esprint no válida: ${segundos}.`);
+    }
+    this.esperaSprint = segundos;
   }
 }

@@ -1,4 +1,5 @@
 import './style.css';
+import { CONFIG } from './config';
 import { crearEscena } from './mundo/escena';
 import { iniciarBucle } from './nucleo/bucle';
 import type { Juego } from './nucleo/bucle';
@@ -10,13 +11,15 @@ import { crearMundoFisico } from './fisica/mundo';
 import { crearControladorPersonaje } from './jugador/control';
 import { buscarConfiguracion } from './personajes/configuraciones';
 import { Personaje } from './personajes/personaje';
+import { actualizarPartida, crearPartida } from './reglas/partida';
+import type { EstadoPartida, Suceso } from './reglas/partida';
 
 // Epic Survival — punto de entrada y raíz de composición.
 // Aquí se ensamblan los sistemas del juego (escena, entrada, mundo
-// físico, personaje, controlador físico del personaje, movimiento y
-// cámara) y se pasan al bucle, que ejecuta la lógica a pasos fijos
-// de 1/60 s y la presentación una vez por fotograma (ver
-// src/nucleo/bucle.ts).
+// físico, personaje, controlador físico del personaje, movimiento,
+// cámara y reglas de la partida) y se pasan al bucle, que ejecuta la
+// lógica a pasos fijos de 1/60 s y la presentación una vez por
+// fotograma (ver src/nucleo/bucle.ts).
 
 const escena = await crearEscena();
 
@@ -111,6 +114,16 @@ const movimiento = new ControladorMovimiento(
   () => camara.orientacion,
 );
 
+// --- Reglas de la partida (lógica pura, src/reglas/partida.ts) ---
+// El jugador es el único humano del plantel: la máquina completa el
+// resto con CPU hasta el mínimo de 3 participantes (8 como máximo).
+// Las reglas no ven el mundo ni el DOM: solo reciben sucesos como
+// datos y devuelven el estado nuevo con los efectos producidos.
+const ID_JUGADOR = 'jugador';
+let partida: EstadoPartida = crearPartida({
+  participantes: [{ id: ID_JUGADOR, tipo: 'humano' }],
+});
+
 const juego: Juego = {
   actualizar(paso) {
     // Orden obligatorio: la entrada renueva los ejes, el mando y los
@@ -129,7 +142,29 @@ const juego: Juego = {
     // Rapier se sincroniza con el paso fijo del bucle.
     fisica.mundo.timestep = paso;
     fisica.mundo.step();
-    // Futuro: peligros, colisiones, vidas...
+
+    // --- Reglas de la partida ---
+    // Los sucesos llegan como DATOS desde los sistemas del mundo;
+    // hoy la lista está vacía porque este paso no implementa peligros
+    // ni recogidas. Las reglas devuelven el estado nuevo (inmutable:
+    // se reasigna) y los efectos producidos.
+    const sucesos: Suceso[] = [];
+    const resultado = actualizarPartida(partida, sucesos);
+    partida = resultado.estado;
+
+    // Presentación de los efectos. Este paso solo integra las botas
+    // con la entrada; `perderVida`, `eliminar` y `victoria` los
+    // presentarán el futuro HUD, la animación Death01 y la pantalla
+    // final (docs/diseno.md).
+    for (const efecto of resultado.efectos) {
+      if (
+        efecto.tipo === 'adquirido' &&
+        efecto.participante === ID_JUGADOR &&
+        efecto.objeto === 'botas'
+      ) {
+        entrada.fijarEsperaSprint(CONFIG.reglas.esperaSprintConBotas);
+      }
+    }
   },
   dibujar(dt) {
     personaje.actualizar(dt); // AnimationMixer: una vez por fotograma

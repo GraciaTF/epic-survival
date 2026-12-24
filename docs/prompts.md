@@ -1075,21 +1075,60 @@ Verifica TypeScript, build y el recuento final de triángulos. Informa del resul
 
 No hagas commits ni pushes.
 
-// Prompt para el paso 2: el controlador físico del personaje:
+### Paso 2 - El motor del personaje
 
-Implementa el controlador físico del personaje con Rapier en `src/jugador/control.ts` e intégralo con el movimiento existente.
+Implementa el controlador físico de los personajes con Rapier.
 
-1. Crea `src/jugador/control.ts` con una cápsula independiente y un controlador por personaje.
-2. Resuelve las colisiones con terreno, rocas, troncos, puentes, paredes, rampas y escalones.
-3. Configura `autostep` de 0,35 m y *snap-to-ground*.
-4. Los personajes no se atraviesan pero tampoco se empujan: configura las interacciones entre sus cápsulas.
-5. Integra la marcha, el sprint, la aceleración, el freno y el giro existentes sin duplicar ni contradecir su lógica.
-6. Mantén sincronizados la cápsula y el modelo animado.
-7. No implementes salto, embestida, muelles ni empujones.
-8. No implementes detección de caídas fuera del escenario ni consecuencias de impactos.
-9. Conserva la separación entre física, movimiento, entrada y animación; los parámetros ajustables van en `src/config.ts`.
-10. Explica antes de modificar la integración.
+1. Crea `src/jugador/control.ts`.
+2. Cada personaje tendrá una cápsula física independiente y un controlador cinemático de Rapier (`KinematicCharacterController`).
+3. La cápsula debe resolver colisiones con el escenario: terreno, rocas, troncos, puentes, paredes, rampas y escalones.
+4. Configura autostep de 0,35 m y snap-to-ground para facilitar la adaptación al terreno.
+5. Los personajes no deben atravesarse entre sí, pero tampoco deben empujarse físicamente. Comprueba cómo configurar las interacciones entre cápsulas para conseguirlo.
+6. Integra el movimiento existente: marcha, sprint, aceleración, frenado y giro. No dupliques ni contradigas su lógica.
+7. Mantén sincronizados el movimiento de la cápsula y la posición del modelo animado.
+8. No implementes salto, embestida, muelles ni empujones.
+9. No implementes todavía la detección de caídas fuera del escenario ni las consecuencias de impactos.
+10. Conserva la separación entre física, movimiento, entrada y animación. Mantén los parámetros ajustables en `src/config.ts`.
+11. Antes de modificar archivos, inspecciona la arquitectura actual y explica brevemente cómo integrarás el controlador sin duplicar responsabilidades. Después, implementa la solución.
 
-Verifica TypeScript, build y las pruebas. Sin commits ni pushes.
+Verifica TypeScript, build y las pruebas existentes. Añade pruebas del controlador si encajan con la estructura del proyecto.
 
-// Durante la sesión elegí el punto de aparición (0, −1,5): en (0,0) la cápsula de 1,82 m quedaba bloqueada bajo el puente (1,30 m de libre). También fijé `snapSuelo = 2` tras medir que con 0,5 o 1,0 la cápsula quedaba flotando al bajar el salto real del puente (1,46 m).
+No hagas commits ni pushes.
+
+### Paso 3 - Las reglas, como lógica pura
+
+Vamos a implementar las reglas como lógica pura. Haz una auditoría previa. Solo lectura. No crees ni modifiques archivos.
+
+1. Lee `docs/diseno.md` y extrae las reglas de juego ya decididas: vidas, protecciones, objetos, trampas, peligros, eliminación y victoria.
+2. Distingue las reglas definitivas de las ideas pendientes o provisionales.
+3. Identifica qué consecuencias deben gestionar las reglas y cuáles corresponden a física, movimiento, animación o presentación.
+4. Revisa la arquitectura actual para comprobar cómo comunicar los sucesos físicos al futuro módulo `src/reglas/partida.ts`.
+5. Revisa la configuración de Vitest y la estructura de pruebas existente.
+6. Propón los tipos de datos, estados y eventos necesarios para implementar las reglas como funciones puras, sin Three.js, DOM ni red.
+7. Señala las decisiones que falten por definir antes de implementar.
+
+No implementes nada, no ejecutes commits ni pushes.
+Devuelve un informe claro, separando reglas confirmadas, cuestiones pendientes y propuesta de implementación.
+
+//Después del informe, analizo los resultados y concreto el mínimo jugable, dejando fuera las trampas.
+
+Implementa el paso 3 de Epic Survival: reglas de partida como lógica pura.
+
+1. Lee `docs/diseno.md` y respeta las decisiones confirmadas en esta conversación.
+2. Crea `src/reglas/partida.ts` y los tipos necesarios para gestionar participantes, vidas, protectores, estado de partida y victoria.
+3. Las partidas tendrán entre 3 y 8 participantes, humanos y CPU. La máquina completa hasta llegar a 3.
+4. Cada participante empieza con 3 vidas. Todos los peligros restan una vida, ninguno elimina directamente. Al llegar a 0 queda eliminado.
+5. Implementa los tres protectores iniciales:
+   - Botas: reducen la espera del esprint de 5 a 3 segundos.
+   - Salvavidas: protege del tsunami y de caer al río.
+   - Casco: protege una vez de la caída de un árbol y después se consume.
+   Se pueden llevar simultáneamente.
+6. La partida termina cuando queda un único participante con vida y registra al ganador.
+7. Las reglas deben recibir sucesos como datos y devolver el nuevo estado y los efectos producidos. No importar Three.js, Rapier ni DOM.
+8. Integra las botas con `entrada.ts` sin duplicar la lógica del esprint ni alterar su duración de 1,5 segundos.
+9. No implementes trampas, simulación física de peligros, inteligencia artificial, pantallas ni interfaz. La eliminación y la victoria deben quedar comunicadas mediante efectos para su futura presentación.
+10. Instala y configura Vitest como dependencia de desarrollo. Crea pruebas unitarias para las reglas y ejecuta todas las pruebas.
+11. Respeta TypeScript estricto y la arquitectura existente. Centraliza en `src/config.ts` los parámetros ajustables que correspondan.
+12. Comprueba `npm run build` y las pruebas. No hagas commits ni pushes.
+
+Antes de modificar archivos, revisa cómo integrar las reglas con el código existente y señala cualquier incompatibilidad. Después implementa y devuelve un resumen de archivos modificados, decisiones técnicas y resultados de las verificaciones.

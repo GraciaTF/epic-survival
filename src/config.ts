@@ -158,6 +158,29 @@ export const CONFIG = {
     },
   },
 
+  /**
+   * Reglas de partida (src/reglas/partida.ts): lógica pura de
+   * participantes, vidas, protectores y victoria.
+   */
+  reglas: {
+    /** Mínimo del plantel: la máquina completa con CPU hasta aquí. */
+    minParticipantes: 3,
+    /** Máximo de participantes por partida (diseno.md §3.1). */
+    maxParticipantes: 8,
+    /** Vidas con las que empieza cada participante (diseno.md §3.2). */
+    vidasIniciales: 3,
+    /**
+     * Espera entre esprints CON BOTAS DE VELOCIDAD, en segundos
+     * (diseno.md §3.4: de 5 a 3). La base (5) es
+     * `CONFIG.entrada.esperaSprint` y la duración del esprint NO
+     * cambia (`CONFIG.entrada.duracionSprint`, 1,5 s). La aplica
+     * `entrada.fijarEsperaSprint` desde main.ts al recibir el efecto
+     * `adquirido` de las reglas; la lógica del temporizador sigue
+     * siendo de src/nucleo/entrada.ts.
+     */
+    esperaSprintConBotas: 3,
+  },
+
   /** Bucle de ejecución (bucle.ts). */
   bucle: {
     /** Duración de cada paso fijo de lógica, en segundos (1/60). */
