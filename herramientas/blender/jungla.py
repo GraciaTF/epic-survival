@@ -149,7 +149,10 @@ ALTURA_COLISION_ARBOL = 3.0
 PROPIEDADES: dict[str, tuple[bool, str, float | None]] = {
     "terreno": (True, "terreno", 0.0),
     "agua_mar": (False, "agua", 0.0),
-    "agua_rio": (False, "agua", 0.0),
+    # El mar y el río comparten material, pero no comportamiento: el
+    # subtipo 'rio' permite detectar la caída al cauce sin confundirla
+    # con el mar (y que los bots sigan evitando ambos como agua).
+    "agua_rio": (False, "rio", 0.0),
     "arboles_decorativos": (True, "arbol", ALTURA_COLISION_ARBOL),
     "rocas_decorativas": (False, "roca", 0.0),
     "helechos_decorativos": (False, "vegetacion", 0.0),

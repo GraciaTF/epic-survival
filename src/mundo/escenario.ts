@@ -17,6 +17,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 export const TIPOS_ELEMENTO = [
   'terreno',
   'agua',
+  'rio',
   'arbol',
   'arbol_caidible',
   'roca',

@@ -77,7 +77,7 @@ import type { Escenario, TipoElemento } from './escenario';
  * axial en X y la en Z es ≥ 0,354 m en cualquier orientación, mayor
  * que el hueco de 0,19 m entre tablones.
  */
-const SONDAS_PUENTE: readonly (readonly [number, number])[] = [
+export const SONDAS_PUENTE: readonly (readonly [number, number])[] = [
   [0, 0],
   [0.25, 0],
   [-0.25, 0],

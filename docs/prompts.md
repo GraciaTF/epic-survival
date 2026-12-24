@@ -1132,3 +1132,18 @@ Implementa el paso 3 de Epic Survival: reglas de partida como lógica pura.
 12. Comprueba `npm run build` y las pruebas. No hagas commits ni pushes.
 
 Antes de modificar archivos, revisa cómo integrar las reglas con el código existente y señala cualquier incompatibilidad. Después implementa y devuelve un resumen de archivos modificados, decisiones técnicas y resultados de las verificaciones.
+
+Implementa el paso 5 de la sesión 4: los rivales del ordenador.
+1. Crea src/bots/cerebro.ts con lógica pura: exploración aleatoria, cambio de rumbo periódico y reacción ante bloqueos. Sin dependencias de Three.js, Rapier ni DOM.
+2. Crea src/bots/bot.ts como adaptador entre el cerebro, el personaje y el controlador físico.
+3. Los bots deben generar una intención compatible con la entrada humana: avanzar, girar y sprintActivo.
+4. Extrae en src/nucleo/movimiento.ts la interfaz mínima IntencionMovimiento para que humanos y bots utilicen el mismo ControladorMovimiento.
+5. Integra en src/main.ts los bots CPU necesarios para completar los participantes de la partida. Cada uno tendrá personaje, cápsula física y animaciones propias.
+6. Inspecciona la geometría real del escenario para elegir posiciones de aparición válidas. Centraliza los parámetros en CONFIG.bots y evita solapamientos.
+7. Los bots explorarán el terreno sin abandonar la zona transitable y cambiarán de rumbo si quedan bloqueados.
+8. No persiguen ni atacan a otros jugadores.
+9. No implementes todavía recogida de objetos, inventarios, trampas ni reacción a peligros: esos sistemas aún no existen.
+10. Añade pruebas unitarias deterministas para el cerebro, inyectando el generador aleatorio.
+11. Ejecuta npm test y npm run build, y corrige los errores que aparezcan.
+
+No hagas commits, pushes ni despliegues. Al terminar, presenta un resumen de archivos modificados, decisiones tomadas y resultados de las pruebas.

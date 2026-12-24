@@ -2,8 +2,8 @@
  * Parámetros numéricos de Epic Survival.
  *
  * Aquí viven los parámetros AJUSTABLES del juego, agrupados por
- * sistema: entrada, cámara, movimiento, animación, suelo, física,
- * control del personaje y bucle.
+ * sistema: entrada, cámara, movimiento, animación, suelo,
+ * transitabilidad, física, control del personaje y bucle.
  * Cada módulo importa `CONFIG` y lo usa como valor por defecto de sus
  * opciones (`opciones.x ?? CONFIG.seccion.x`), de modo que las pruebas
  * y los futuros ajustes pueden sobrescribir cualquier parámetro sin
@@ -100,6 +100,38 @@ export const CONFIG = {
     umbralSubida: 0.75,
   },
 
+  /**
+   * Sensor de transitabilidad (src/mundo/transitable.ts): decide si un
+   * punto X/Z es tierra pisable o zona no transitable (agua/sin terreno).
+   */
+  transitable: {
+    /**
+     * Margen vertical mínimo entre la superficie pisable y la lámina de
+     * agua, en m. Evita que los bots pisen el borde justo al nivel del
+     * mar o del río.
+     */
+    margenAgua: 0.1,
+  },
+
+  /**
+   * Detección de entrada en el río (src/mundo/deteccionRio.ts). La
+   * consulta geométrica vive en src/mundo/rio.ts y solo usa la malla
+   * del río (no el mar).
+   */
+  rio: {
+    /**
+     * Margen por encima de la lámina para considerar que los pies han
+     * entrado en el río, en m.
+     */
+    margenEntrada: 0.05,
+    /**
+     * Margen por encima de la lámina para considerar que se ha salido
+     * del río una vez dentro, en m. Mayor que `margenEntrada`: evita
+     * entradas repetidas al oscilar justo en la superficie (histéresis).
+     */
+    margenSalida: 0.2,
+  },
+
   /** Mundo físico con Rapier (src/fisica/mundo.ts). */
   fisica: {
     /**
@@ -179,6 +211,64 @@ export const CONFIG = {
      * siendo de src/nucleo/entrada.ts.
      */
     esperaSprintConBotas: 3,
+  },
+
+  /**
+   * Rivales controlados por la CPU (src/bots/cerebro.ts y src/bots/bot.ts).
+   *
+   * Las apariciones están en coordenadas X/Z del mundo y se midieron
+   * contra la geometría real de public/modelos/jungla.glb: puntos con
+   * altura de terreno >= 1,0 m, holgura de 2 m frente a troncos, rocas y
+   * puente, y pendientes suaves. Son tierra transitable (por encima del
+   * agua) y están a >= 13,6 m entre sí y del jugador en (0, -1,5).
+   */
+  bots: {
+    /** Semilla base del generador determinista; cada bot usa semilla + índice. */
+    semilla: 20261210,
+    /**
+     * Puntos de aparición de las CPU (máximo 8 participantes - 1 humano
+     * = 7), en el mismo orden que los participantes CPU de la partida.
+     */
+    aparicionesCpu: [
+      { x: -9, z: 20 },
+      { x: 16, z: 15 },
+      { x: 21, z: -6 },
+      { x: -18, z: -12 },
+      { x: 4, z: -21 },
+      { x: -17, z: 2 },
+      { x: 2, z: 12 },
+    ],
+    /** Exploración aleatoria y detección de terreno no transitable. */
+    exploracion: {
+      /** Segundos entre cambios de rumbo, en s. */
+      intervaloCambioRumbo: 4.5,
+      /** Desvío máximo de cada cambio de rumbo, en rad (±135°). */
+      giroMaximoCambio: Math.PI * 0.75,
+      /** Alcance de las sondas hacia delante para detectar agua/bordes, en m. */
+      distanciaSonda: 1.5,
+      /** Número de puntos repartidos en ese alcance (incluye el extremo). */
+      muestrasSonda: 4,
+      /** Direcciones candidatas al buscar un rumbo transitable (círculo). */
+      muestrasRumbo: 36,
+    },
+    /** Seguimiento del rumbo objetivo mediante el eje `girar`. */
+    direccion: {
+      /** Ganancia del eje de giro por radián de desfase (rad -> [-1, 1]). */
+      gananciaGiro: 2,
+      /** Diferencia angular por debajo de la cual no se gira, en rad. */
+      umbralRumbo: 0.05,
+      /** Si el rumbo queda más lejos, se gira en el sitio sin avanzar (rad). */
+      anguloMaximoAvanzando: Math.PI / 2,
+    },
+    /** Reacción cuando la cápsula no avanza pese a pedirlo. */
+    bloqueo: {
+      /** Velocidad real por debajo de la cual se considera bloqueado, m/s. */
+      velocidadMinima: 0.2,
+      /** Tiempo continuo bloqueado antes de reaccionar, en s. */
+      tiempoReaccion: 0.5,
+      /** Desvío aleatorio máximo respecto al rumbo contrario, en rad (±60°). */
+      desvioMaximoReaccion: Math.PI / 3,
+    },
   },
 
   /** Bucle de ejecución (bucle.ts). */

@@ -7,12 +7,16 @@ import { CamaraTerceraPersona } from './nucleo/camara';
 import { Entrada } from './nucleo/entrada';
 import { ControladorMovimiento } from './nucleo/movimiento';
 import { crearConsultaSuelo } from './mundo/suelo';
+import { crearConsultaTransitable } from './mundo/transitable';
+import { crearConsultaAlturaRio } from './mundo/rio';
+import { DetectorRio } from './mundo/deteccionRio';
 import { crearMundoFisico } from './fisica/mundo';
 import { crearControladorPersonaje } from './jugador/control';
-import { buscarConfiguracion } from './personajes/configuraciones';
+import { CONFIGURACIONES, buscarConfiguracion } from './personajes/configuraciones';
 import { Personaje } from './personajes/personaje';
 import { actualizarPartida, crearPartida } from './reglas/partida';
 import type { EstadoPartida, Suceso } from './reglas/partida';
+import { Bot } from './bots/bot';
 
 // Epic Survival — punto de entrada y raíz de composición.
 // Aquí se ensamblan los sistemas del juego (escena, entrada, mundo
@@ -53,6 +57,22 @@ const entrada = new Entrada();
 // paso de lógica la altura ya la resuelve el controlador físico
 // con el trimesh del mundo de Rapier.
 const suelo = crearConsultaSuelo(escena.escenario);
+
+// --- Sensor de transitabilidad para los bots ---
+// Consulta la geometría real (terreno, cubierta del puente y agua) para
+// saber si un punto X/Z es tierra pisable. Sustituye al antiguo círculo
+// seguro: los bots detectan con él la orilla del mar, el río y el borde
+// de la isla antes de entrar (src/mundo/transitable.ts).
+const transitable = crearConsultaTransitable(escena.escenario);
+
+// --- Superficie del río y detector de caída/entrada ---
+// La consulta lee solo la malla semántica del río (tipo 'rio'), no el
+// mar. El detector compara cada paso la posición de los PIES de cada
+// participante con esa superficie y avisa solo al entrar (fuera ->
+// dentro), con histéresis para no repetir el suceso mientras se está
+// dentro (src/mundo/rio.ts y src/mundo/deteccionRio.ts).
+const alturaRio = crearConsultaAlturaRio(escena.escenario);
+const detectorRio = new DetectorRio(alturaRio);
 
 // --- Mundo físico del escenario (Rapier) ---
 // Único trimesh estático con lo que bloquea o es pisable: terreno,
@@ -124,6 +144,49 @@ let partida: EstadoPartida = crearPartida({
   participantes: [{ id: ID_JUGADOR, tipo: 'humano' }],
 });
 
+// --- Bots CPU: un personaje, cápsula y animaciones por participante ---
+// `crearPartida` completa el plantel con CPU hasta el mínimo (3). Cada
+// CPU recibe una configuración visual distinta de la del jugador, un
+// punto de aparición medido contra el terreno (CONFIG.bots) y el sensor
+// de transitabilidad compartido para rodear río, mar y bordes de la isla
+// sin límite circular. El cerebro y el adaptador están en src/bots/.
+const participantesCpu = partida.participantes.filter(
+  (participante) => participante.tipo === 'cpu',
+);
+const configuracionesCpu = CONFIGURACIONES.filter(
+  (configuracionPersonaje) => configuracionPersonaje.id !== configuracion.id,
+);
+const bots: Bot[] = [];
+for (const [indice, participante] of participantesCpu.entries()) {
+  const configuracionBot = configuracionesCpu[indice];
+  if (configuracionBot === undefined) {
+    throw new Error(`No hay configuración de personaje para la CPU "${participante.id}".`);
+  }
+  const aparicion = CONFIG.bots.aparicionesCpu[indice];
+  if (aparicion === undefined) {
+    throw new Error(`No hay punto de aparición para la CPU "${participante.id}".`);
+  }
+  // Misma consulta de superficie pisable que el jugador: los pies del
+  // bot nacen a la altura del terreno en su punto de aparición.
+  const alturaBot = suelo(aparicion.x, aparicion.z, 0) ?? 0;
+  const bot = await Bot.crear({
+    id: participante.id,
+    configuracion: configuracionBot,
+    mundo: fisica.mundo,
+    aparicion: { x: aparicion.x, y: alturaBot, z: aparicion.z },
+    semilla: CONFIG.bots.semilla + indice,
+    esTransitable: transitable,
+  });
+  escena.scene.add(bot.objeto);
+  bots.push(bot);
+}
+// Rapier solo refresca su índice de consultas al dar un paso: con las
+// cápsulas nuevas ya creadas, se actualiza antes del primer movimiento.
+fisica.mundo.step();
+
+// Bots por identificador de participante para consultar sus pies en el bucle.
+const botsPorId = new Map(bots.map((bot) => [bot.id, bot]));
+
 const juego: Juego = {
   actualizar(paso) {
     // Orden obligatorio: la entrada renueva los ejes, el mando y los
@@ -135,6 +198,11 @@ const juego: Juego = {
     entrada.actualizar(paso);
     camara.actualizar(paso);
     movimiento.actualizar(paso);
+    // Los bots comparten el controlador de movimiento y aplican su
+    // intención a su propia cápsula antes del único paso físico.
+    for (const bot of bots) {
+      bot.actualizar(paso);
+    }
     // El mundo físico avanza UNA vez por paso fijo, DESPUÉS del
     // movimiento: el controlador ya pidió su nueva posición
     // (setNextKinematicTranslation) y `step` la aplica y refresca el
@@ -143,12 +211,35 @@ const juego: Juego = {
     fisica.mundo.timestep = paso;
     fisica.mundo.step();
 
-    // --- Reglas de la partida ---
-    // Los sucesos llegan como DATOS desde los sistemas del mundo;
-    // hoy la lista está vacía porque este paso no implementa peligros
-    // ni recogidas. Las reglas devuelven el estado nuevo (inmutable:
-    // se reasigna) y los efectos producidos.
+    // --- Peligro del río ---
+    // Se comprueba DESPUÉS del movimiento y del paso físico, con la
+    // posición de los PIES (`control.posicion`, no el centro de la
+    // cápsula): así cruzar el puente por la cubierta no dispara nada y
+    // caer al cauce sí. Cada transición fuera -> dentro emite UN único
+    // suceso de peligro `'rio'`; los eliminados quedan fuera.
     const sucesos: Suceso[] = [];
+    for (const participante of partida.participantes) {
+      if (participante.eliminado) {
+        continue;
+      }
+      const bot = botsPorId.get(participante.id);
+      const pies = participante.id === ID_JUGADOR ? control.posicion : bot?.posicion;
+      if (pies === undefined) {
+        continue;
+      }
+      if (detectorRio.actualizar(participante.id, pies)) {
+        sucesos.push({
+          tipo: 'peligro',
+          participante: participante.id,
+          peligro: 'rio',
+        });
+      }
+    }
+
+    // --- Reglas de la partida ---
+    // Los sucesos llegan como DATOS desde los sistemas del mundo (por
+    // ahora, las entradas al río). Las reglas devuelven el estado nuevo
+    // (inmutable: se reasigna) y los efectos producidos.
     const resultado = actualizarPartida(partida, sucesos);
     partida = resultado.estado;
 
@@ -168,6 +259,9 @@ const juego: Juego = {
   },
   dibujar(dt) {
     personaje.actualizar(dt); // AnimationMixer: una vez por fotograma
+    for (const bot of bots) {
+      bot.actualizarAnimacion(dt);
+    }
     // La cámara ya no se actualiza aquí: vive en la lógica (arriba).
   },
 };
@@ -178,4 +272,5 @@ console.log('Epic Survival — bucle de ejecución iniciado.', {
   escena,
   bucle,
   jugador: configuracion.nombre,
+  bots: bots.map((bot) => bot.id),
 });

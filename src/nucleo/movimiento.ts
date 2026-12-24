@@ -1,13 +1,12 @@
-import type { Entrada } from './entrada';
 import type { Personaje } from '../personajes/personaje';
 import type { ControlPersonaje } from '../jugador/control';
 import { CONFIG } from '../config';
 
 /*
  * Controlador de movimiento de Epic Survival (sesión 4, ampliado en
- * el paso 5): conecta `Entrada` con `Personaje` traduciendo los ejes
- * del jugador en transformación del objeto (cinemática) y en
- * animación (presentación).
+ * el paso 5): conecta una `IntencionMovimiento` (entrada humana o
+ * cerebro de un bot) con `Personaje` traduciendo los ejes en
+ * transformación del objeto (cinemática) y en animación (presentación).
  *
  * Por qué el modelo es de "avanzar/retroceder + girar" (modelo C):
  *
@@ -55,6 +54,22 @@ import { CONFIG } from '../config';
  * fijo, DESPUÉS de `entrada.actualizar(paso)` y ANTES del
  * `mundo.step()` de main.ts.
  */
+
+/**
+ * Intención mínima de movimiento que consume `ControladorMovimiento`.
+ *
+ * La cumplen tanto la entrada humana (`Entrada`) como los bots
+ * (`CerebroBot`), de modo que ambos comparten el mismo controlador sin
+ * que éste sepa qué dispositivo o IA los gobierna.
+ */
+export interface IntencionMovimiento {
+  /** Eje de avance en [-1, 1]: +1 adelante, -1 atrás. */
+  readonly avanzar: number;
+  /** Eje de giro del personaje en [-1, 1]: +1 derecha, -1 izquierda. */
+  readonly girar: number;
+  /** true mientras se pide la velocidad de esprint. */
+  readonly sprintActivo: boolean;
+}
 
 /** Ajustes opcionales de `ControladorMovimiento`. */
 export interface OpcionesMovimiento {
@@ -104,8 +119,8 @@ function acercar(actual: number, objetivo: number, tasa: number, paso: number): 
 export class ControladorMovimiento {
   /** Personaje cuyo objeto se orienta y desplaza. */
   private readonly personaje: Personaje;
-  /** Entrada de la que se leen los ejes y el estado del esprint. */
-  private readonly entrada: Entrada;
+  /** Intención de movimiento (humana o de un bot). */
+  private readonly entrada: IntencionMovimiento;
   /** Control físico del personaje (se inyecta desde main.ts). */
   private readonly control: ControlPersonaje;
   /** Orientación de la cámara (se inyecta desde main.ts). */
@@ -128,7 +143,7 @@ export class ControladorMovimiento {
 
   constructor(
     personaje: Personaje,
-    entrada: Entrada,
+    entrada: IntencionMovimiento,
     control: ControlPersonaje,
     getOrientacionCamara: () => number,
     opciones: OpcionesMovimiento = {},
