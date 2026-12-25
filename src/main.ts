@@ -17,6 +17,7 @@ import { Personaje } from './personajes/personaje';
 import { actualizarPartida, crearPartida } from './reglas/partida';
 import type { EstadoPartida, Suceso } from './reglas/partida';
 import { Bot } from './bots/bot';
+import { crearHud } from './ui/hud';
 
 // Epic Survival — punto de entrada y raíz de composición.
 // Aquí se ensamblan los sistemas del juego (escena, entrada, mundo
@@ -156,6 +157,10 @@ const participantesCpu = partida.participantes.filter(
 const configuracionesCpu = CONFIGURACIONES.filter(
   (configuracionPersonaje) => configuracionPersonaje.id !== configuracion.id,
 );
+// Nombres visibles reales de los personajes por participante para el HUD.
+const nombresParticipantes: Record<string, string> = {
+  [ID_JUGADOR]: configuracion.nombre,
+};
 const bots: Bot[] = [];
 for (const [indice, participante] of participantesCpu.entries()) {
   const configuracionBot = configuracionesCpu[indice];
@@ -179,6 +184,7 @@ for (const [indice, participante] of participantesCpu.entries()) {
   });
   escena.scene.add(bot.objeto);
   bots.push(bot);
+  nombresParticipantes[participante.id] = configuracionBot.nombre;
 }
 // Rapier solo refresca su índice de consultas al dar un paso: con las
 // cápsulas nuevas ya creadas, se actualiza antes del primer movimiento.
@@ -186,6 +192,16 @@ fisica.mundo.step();
 
 // Bots por identificador de participante para consultar sus pies en el bucle.
 const botsPorId = new Map(bots.map((bot) => [bot.id, bot]));
+
+// --- Marcador de vidas (HUD) ---
+// Se monta una sola vez sobre el lienzo y se alimenta del estado real de
+// las reglas (src/ui/hud.ts). El jugador controlado se destaca con
+// `ID_JUGADOR`; los nombres son los de los personajes ya configurados.
+const hud = crearHud({
+  idJugador: ID_JUGADOR,
+  nombres: nombresParticipantes,
+});
+hud.actualizar(partida);
 
 const juego: Juego = {
   actualizar(paso) {
@@ -240,13 +256,21 @@ const juego: Juego = {
     // Los sucesos llegan como DATOS desde los sistemas del mundo (por
     // ahora, las entradas al río). Las reglas devuelven el estado nuevo
     // (inmutable: se reasigna) y los efectos producidos.
+    const estadoAnterior = partida;
     const resultado = actualizarPartida(partida, sucesos);
     partida = resultado.estado;
 
-    // Presentación de los efectos. Este paso solo integra las botas
-    // con la entrada; `perderVida`, `eliminar` y `victoria` los
-    // presentarán el futuro HUD, la animación Death01 y la pantalla
-    // final (docs/diseno.md).
+    // El marcador se repinta solo cuando las reglas producen un estado
+    // nuevo (pérdida de vida, eliminación, etc.).
+    if (partida !== estadoAnterior) {
+      hud.actualizar(partida);
+    }
+
+    // Presentación de los efectos. El marcador de vidas ya se ha
+    // actualizado con el estado de las reglas; aquí solo se integra el
+    // efecto de botas con la entrada. `perderVida`, `eliminar` y
+    // `victoria` quedan para futuras animaciones y pantallas finales
+    // (docs/diseno.md).
     for (const efecto of resultado.efectos) {
       if (
         efecto.tipo === 'adquirido' &&

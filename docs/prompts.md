@@ -1133,6 +1133,36 @@ Implementa el paso 3 de Epic Survival: reglas de partida como lógica pura.
 
 Antes de modificar archivos, revisa cómo integrar las reglas con el código existente y señala cualquier incompatibilidad. Después implementa y devuelve un resumen de archivos modificados, decisiones técnicas y resultados de las verificaciones.
 
+### Paso 4 - Las pruebas
+//Lo salto ya que en el paso anterior se han hecho las pruebas con Vitest sobre las reglas.
+
+### Paso 5 - Los rivales del ordenador
+//En mi caso, necesito que los personajes vayan desplazándose por el escenario y recogiendo objetos protectores, etc. Primero le pido un análisis:
+
+Estamos trabajando en Epic Survival, un juego de supervivencia. Quiero implementar el paso 5: los rivales controlados por ordenador.
+
+**Comportamiento deseado:**
+- Los bots se desplazan aleatoriamente por el escenario para intentar sobrevivir.
+- Si encuentran protectores, pueden recogerlos.
+- Si encuentran trampas, pueden recogerlas y colocarlas unos segundos después.
+- No persiguen a otros jugadores ni combaten contra ellos.
+
+**Arquitectura obligatoria:**
+- Crear `src/bots/cerebro.ts`.
+- El cerebro debe producir una intención de movimiento compatible con la que genera el sistema de entrada del jugador.
+- Los bots deben utilizar el mismo motor de movimiento que el jugador.
+- No deben tener un motor de movimiento independiente.
+
+**Importante:**
+- No inventes elementos ni mecánicas.
+- Respeta la arquitectura y las decisiones existentes del proyecto.
+
+Primero analiza el código actual y propón cómo implementar este paso, indicando qué archivos habría que crear o modificar y cómo conectarías los bots con el motor de movimiento.
+
+**No modifiques ningún archivo todavía. No hagas commits ni pushes.**
+
+//El análisis indica cosas pendientes a tener en cuenta (las trampas por ejemplo todavía no están incorporadas).
+
 Implementa el paso 5 de la sesión 4: los rivales del ordenador.
 1. Crea src/bots/cerebro.ts con lógica pura: exploración aleatoria, cambio de rumbo periódico y reacción ante bloqueos. Sin dependencias de Three.js, Rapier ni DOM.
 2. Crea src/bots/bot.ts como adaptador entre el cerebro, el personaje y el controlador físico.
@@ -1141,9 +1171,81 @@ Implementa el paso 5 de la sesión 4: los rivales del ordenador.
 5. Integra en src/main.ts los bots CPU necesarios para completar los participantes de la partida. Cada uno tendrá personaje, cápsula física y animaciones propias.
 6. Inspecciona la geometría real del escenario para elegir posiciones de aparición válidas. Centraliza los parámetros en CONFIG.bots y evita solapamientos.
 7. Los bots explorarán el terreno sin abandonar la zona transitable y cambiarán de rumbo si quedan bloqueados.
-8. No persiguen ni atacan a otros jugadores.
+8. No persiguen ni atacan a otros jugadores. 
 9. No implementes todavía recogida de objetos, inventarios, trampas ni reacción a peligros: esos sistemas aún no existen.
 10. Añade pruebas unitarias deterministas para el cerebro, inyectando el generador aleatorio.
 11. Ejecuta npm test y npm run build, y corrige los errores que aparezcan.
 
 No hagas commits, pushes ni despliegues. Al terminar, presenta un resumen de archivos modificados, decisiones tomadas y resultados de las pruebas.
+
+//Visualmente se mueven los bots, pero por algún motivo máximo a 26m, le pido que se muevan por toda la superficie sin entrar en el mar ni agua del río:
+
+Modifica la exploración de los bots de Epic Survival.
+Actualmente están limitados a un círculo seguro de 26 metros. Quiero eliminar esa limitación.
+Objetivo: los bots deben explorar toda la superficie terrestre transitable de la isla, sin entrar en el río ni en el mar.
+
+1. Inspecciona la geometría real del escenario y los sistemas existentes de consulta del suelo y físicas.
+2. Sustituye el límite circular por un sistema que permita recorrer toda la superficie transitable.
+3. Los bots deben detectar los límites del terreno y las zonas de agua antes de entrar en ellas.
+4. Cuando se aproximen a una zona no transitable, deben cambiar de rumbo y continuar explorando.
+5. Evita soluciones basadas en radios o límites arbitrarios que reduzcan la zona explorable.
+6. Conserva el movimiento autónomo, la reacción ante bloqueos y el mismo controlador físico del jugador.
+7. Añade pruebas para comprobar que los bots no intentan avanzar hacia zonas no transitables.
+
+No modifiques docs/prompts.md. No hagas commits ni pushes.
+Ejecuta npm test y npm run build. Explica los cambios y cualquier limitación que encuentres.
+
+//Los bots ahora tienen un movimiento más amplio, pero he detectadoq ue el río no funciona como yo había pensado, como elemento "mortal". Le pido:
+
+Quiero implementar el peligro del río en Epic Survival.
+Antes de modificar archivos, analiza la arquitectura y propón una solución.
+
+1. Detectar cuándo un personaje entra en el río, caminando o al caer del puente.
+2. Aplicar una sola pérdida de vida por entrada o caída, sin repetirla mientras permanezca en el agua.
+3. Conectar la detección con el sistema de reglas existente.
+4. Mantener la separación entre detección física y reglas de partida.
+5. Diferenciar el río del mar y del resto del terreno.
+6. No implementar el salvavidas: todavía no existe como objeto del juego. Su protección se añadirá en una fase posterior.
+7. No eliminar directamente al personaje: cada entrada al río resta una vida, respetando las tres vidas iniciales.
+
+No modifiques archivos ni hagas commits o pushes.
+Explica los archivos implicados, la solución propuesta y las pruebas necesarias.
+
+//Pido la implementación de la propuesta:
+
+Implementa el peligro del río según el diagnóstico aprobado.
+
+1. Añade el subtipo semántico 'rio' al exportador de Blender y regenera el GLB.
+2. Actualiza TIPOS_ELEMENTO y la consulta de transitabilidad para que los bots sigan evitando tanto río como mar.
+3. Crea src/mundo/rio.ts para consultar la altura real de la superficie del río.
+4. Crea src/mundo/deteccionRio.ts con detección pura, estado independiente por participante e histéresis.
+5. Comprueba la posición de los pies, no el centro de la cápsula, para detectar cuándo se alcanza el agua.
+6. Integra el detector en main.ts y emite el suceso peligro: 'rio' a través del sistema de reglas existente.
+7. Comprueba que cruzar el puente por su cubierta no causa daño y que caer al río sí.
+8. Una entrada resta una sola vida. Salir y volver a entrar permite generar otro suceso.
+9. No implementes el salvavidas: todavía no existe como objeto del juego.
+10. Añade pruebas unitarias y de integración, incluidas las comprobaciones con la geometría real.
+11. No modifiques docs/prompts.md. No hagas commits, pushes ni despliegues.
+
+Ejecuta npm test y npm run build. Al terminar, informa de los archivos modificados, decisiones y resultados.
+
+### Paso 6 - Marcador
+Vamos a implementar el Paso 6 de Epic Survival: el marcador de vidas (HUD).
+
+1. Revisa la arquitectura actual, especialmente src/reglas/partida.ts, src/main.ts y el sistema de presentación.
+2. Crea src/ui/hud.ts para mostrar un marcador HTML superpuesto al lienzo de Three.js.
+3. Muestra a todos los participantes de la partida, tanto jugadores como CPU.
+4. Cada participante debe mostrar sus vidas mediante tres corazones o indicadores visuales.
+5. Destaca claramente al personaje controlado por el usuario, diferenciándolo de los demás.
+6. Actualiza el marcador cuando un participante pierda una vida.
+7. Refleja visualmente cuándo un participante queda eliminado.
+8. Obtén los datos del estado real de la partida; no dupliques ni inventes información.
+9. Integra el HUD en src/main.ts y actualízalo cuando cambie el estado de las reglas.
+10. Adapta el diseño a la estética del videojuego y evita que interfiera con los controles.
+11. Añade pruebas si la lógica del HUD lo permite.
+12. No implementes peligros, objetos, inventarios, recogidas ni pantallas de victoria o derrota: quedan fuera de este paso.
+13. No modifiques docs/prompts.md.
+14. Ejecuta npm test y npm run build, y corrige los errores que puedan aparecer.
+15. No hagas commits, pushes ni despliegues.
+
+Al terminar, explica los archivos modificados y las comprobaciones realizadas.
