@@ -59,6 +59,25 @@ export const CONFIG = {
      * personaje (0,2 m caminando a 2 m/s).
      */
     retardoSeguimiento: 0.1,
+    /**
+     * Colisión de la cámara: margen que se deja entre la cámara y el
+     * obstáculo para no atravesarlo ni recortarlo con el plano cercano,
+     * en metros (0,2).
+     */
+    margenColision: 0.2,
+    /**
+     * Distancia mínima al foco cuando hay un obstáculo pegado, en metros
+     * (0,1). Evita que la cámara llegue al propio foco (mira degenerada);
+     * si el impacto está aún más cerca, la cámara se queda en el impacto
+     * porque nunca lo atraviesa.
+     */
+    distanciaMinima: 0.1,
+    /**
+     * Constante de tiempo para recuperar la distancia habitual cuando
+     * desaparece el obstáculo, en segundos (0,3). Acercarse es inmediato
+     * para no atravesar nunca la geometría.
+     */
+    retardoRecuperacion: 0.3,
   },
 
   /** Movimiento del personaje (movimiento.ts). */

@@ -1511,3 +1511,17 @@ Analiza y completa estos dos puntos de Epic Survival:
 Añade las pruebas necesarias y verifica `npm test` y `npm run build`.
 
 No modifiques `docs/`, no hagas commits ni pushes.
+
+### Paso 8 - La cámara
+Implementa el Paso 8 de Epic Survival: evitar que la cámara atraviese paredes y obstáculos.
+
+Primero analiza cómo están conectadas actualmente la cámara en tercera persona y las físicas de Rapier. Después, integra un raycast desde el personaje hacia la posición deseada de la cámara.
+- Si el rayo no encuentra obstáculos, conserva la distancia habitual de la cámara.
+- Si encuentra un obstáculo, acerca la cámara hasta antes del impacto.
+- Al desaparecer el obstáculo, recupera suavemente la distancia original.
+- Evita vibraciones, saltos bruscos y atravesar geometrías.
+- Conserva los controles y el comportamiento actual de la cámara.
+
+Añade las pruebas necesarias y verifica `npm test` y `npm run build`.
+
+No modifiques `docs/`, no hagas commits ni pushes.

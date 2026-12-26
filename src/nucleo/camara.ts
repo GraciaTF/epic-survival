@@ -31,8 +31,20 @@ import { CONFIG } from '../config';
  * `R = hipot(distancia, altura − puntoMira)` e inclinación inicial
  * `atan2(altura − puntoMira, distancia)`. Esa combinación reproduce
  * EXACTAMENTE los 4,5 m horizontales y 2,2 m de altura de partida.
- * El pitch va limitado a [pitchMin, pitchMax]; no hay colisión con el
- * terreno (fuera de alcance, como las colisiones generales).
+ * El pitch va limitado a [pitchMin, pitchMax].
+ *
+ * Colisión (paso 8): antes de colocar la cámara se consulta el mundo
+ * físico (consulta inyectada; en main.ts es un raycast de Rapier) desde
+ * el foco hacia la posición deseada. Si hay un obstáculo antes de esa
+ * distancia, la cámara se acerca de inmediato hasta `margenColision`
+ * antes del impacto (sin bajar de `distanciaMinima`), de modo que no
+ * atraviesa la geometría. Cuando el obstáculo desaparece, la distancia se
+ * recupera suavemente con la constante `retardoRecuperacion` hasta el
+ * radio original. La consulta se lanza SIEMPRE hacia la posición deseada
+ * completa (no hacia la distancia efectiva actual): un obstáculo fijo da
+ * siempre el mismo impacto y la cámara no oscila. Sin consulta inyectada
+ * no hay colisión. La sacudida se suma después, sobre la posición ya
+ * resuelta.
  *
  * Se actualiza en la fase de LÓGICA (juego.actualizar, paso fijo,
  * después de entrada.actualizar): los ejes se convierten una sola vez
@@ -42,6 +54,27 @@ import { CONFIG } from '../config';
  * El cielo sigue funcionando porque es hija de la cámara (ver
  * src/mundo/escena.ts); la niebla y las sombras no dependen de ella.
  */
+
+/** Punto del mundo en coordenadas X/Y/Z (solo lectura para la consulta). */
+export interface PuntoMundo {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/**
+ * Consulta de obstáculos para la colisión de la cámara.
+ *
+ * Recibe el origen (el foco), la dirección UNITARIA hacia la posición
+ * deseada y la distancia máxima a comprobar; devuelve la distancia en
+ * metros hasta el primer obstáculo o `null` si no hay ninguno dentro de
+ * ese alcance. No debe modificar los puntos recibidos.
+ */
+export type ConsultaObstaculoCamara = (
+  origen: PuntoMundo,
+  direccion: PuntoMundo,
+  distanciaMaxima: number,
+) => number | null;
 
 /** Ajustes opcionales de `CamaraTerceraPersona`. */
 export interface OpcionesCamara {
@@ -59,6 +92,17 @@ export interface OpcionesCamara {
   readonly pitchMin?: number;
   /** Inclinación máxima en radianes (1,396). */
   readonly pitchMax?: number;
+  /** Margen que se deja antes del obstáculo, en metros (0,2). */
+  readonly margenColision?: number;
+  /** Distancia mínima al foco con obstáculo pegado, en metros (0,1). */
+  readonly distanciaMinima?: number;
+  /** Constante de tiempo de recuperación tras el obstáculo, en s (0,3). */
+  readonly retardoRecuperacion?: number;
+  /**
+   * Consulta de obstáculos (p. ej. el raycast de Rapier de
+   * src/fisica/consultaCamara.ts). Si se omite, la cámara no colisiona.
+   */
+  readonly consultaObstaculo?: ConsultaObstaculoCamara;
 }
 
 /**
@@ -96,6 +140,20 @@ export class CamaraTerceraPersona {
   private readonly pitchMin: number;
   /** Inclinación máxima en radianes. */
   private readonly pitchMax: number;
+  /** Margen antes del obstáculo, en metros. */
+  private readonly margenColision: number;
+  /** Distancia mínima al foco con obstáculo pegado, en metros. */
+  private readonly distanciaMinima: number;
+  /** Constante de tiempo de recuperación de la distancia, en segundos. */
+  private readonly retardoRecuperacion: number;
+  /** Consulta de obstáculos o undefined si la cámara no colisiona. */
+  private readonly consultaObstaculo: ConsultaObstaculoCamara | undefined;
+  /** Distancia efectiva actual al foco (sin contar la sacudida), en metros. */
+  private distanciaActual: number;
+  /** Origen reutilizado para la consulta (evita basura por paso). */
+  private readonly origenConsulta = { x: 0, y: 0, z: 0 };
+  /** Dirección unitaria reutilizada para la consulta. */
+  private readonly direccionConsulta = { x: 0, y: 0, z: 0 };
   /** Punto mirado SUAVIZADO (el que va con retardo). */
   private readonly foco = new THREE.Vector3();
   /** Vector reutilizado como punto de mira (evita basura por fotograma). */
@@ -127,6 +185,12 @@ export class CamaraTerceraPersona {
     this.retardoSeguimiento = opciones.retardoSeguimiento ?? CONFIG.camara.retardoSeguimiento;
     this.pitchMin = opciones.pitchMin ?? CONFIG.camara.pitchMin;
     this.pitchMax = opciones.pitchMax ?? CONFIG.camara.pitchMax;
+    this.margenColision = opciones.margenColision ?? CONFIG.camara.margenColision;
+    this.distanciaMinima = opciones.distanciaMinima ?? CONFIG.camara.distanciaMinima;
+    this.retardoRecuperacion =
+      opciones.retardoRecuperacion ?? CONFIG.camara.retardoRecuperacion;
+    this.consultaObstaculo = opciones.consultaObstaculo;
+    this.distanciaActual = this.radio;
     // Estado inicial: detrás del personaje con el encuadre histórico
     // (4,5 m horizontales y 2,2 m de altura, ver cabecera).
     this.yawCamara = objetivo.rotation.y;
@@ -155,6 +219,16 @@ export class CamaraTerceraPersona {
   /** true mientras hay una sacudida activa. */
   get sacudidaActiva(): boolean {
     return this.sacudida !== null;
+  }
+
+  /**
+   * Distancia efectiva actual entre el foco y la cámara, en metros, sin
+   * contar la sacudida. Es el radio completo si no hay obstáculo y se
+   * reduce al acercarse la cámara; vuelve suavemente al radio al
+   * desaparecer el obstáculo.
+   */
+  get distanciaEfectiva(): number {
+    return this.distanciaActual;
   }
 
   /**
@@ -214,6 +288,9 @@ export class CamaraTerceraPersona {
     );
     this.sacudida = null;
     this.tiempoSacudida = 0;
+    // La distancia vuelve a partir del radio completo: la consulta de
+    // `actualizar(0)` la acortará en el acto si hay un obstáculo.
+    this.distanciaActual = this.radio;
     // Recoloca la cámara de inmediato (factor de seguimiento 0 con paso 0).
     this.actualizar(0);
   }
@@ -250,18 +327,65 @@ export class CamaraTerceraPersona {
     this.foco.y += (this.objetivo.position.y + this.puntoMira - this.foco.y) * factor;
     this.foco.z += (this.objetivo.position.z - this.foco.z) * factor;
 
-    // --- 4. Posición esférica alrededor del foco + mira ---
-    const horizontal = Math.cos(this.pitch) * this.radio;
-    const vertical = Math.sin(this.pitch) * this.radio;
+    // --- 4. Dirección deseada y colisión con el entorno ---
+    // Dirección unitaria del foco hacia la cámara deseada (esférica).
+    const cosPitch = Math.cos(this.pitch);
+    const dirX = -Math.sin(this.yawCamara) * cosPitch;
+    const dirY = Math.sin(this.pitch);
+    const dirZ = -Math.cos(this.yawCamara) * cosPitch;
+
+    // Distancia segura: el radio completo si no hay obstáculo; si lo hay,
+    // el impacto menos el margen (sin bajar de la distancia mínima).
+    let segura = this.radio;
+    if (this.consultaObstaculo !== undefined) {
+      this.origenConsulta.x = this.foco.x;
+      this.origenConsulta.y = this.foco.y;
+      this.origenConsulta.z = this.foco.z;
+      this.direccionConsulta.x = dirX;
+      this.direccionConsulta.y = dirY;
+      this.direccionConsulta.z = dirZ;
+      const impacto = this.consultaObstaculo(
+        this.origenConsulta,
+        this.direccionConsulta,
+        this.radio,
+      );
+      if (
+        typeof impacto === 'number' &&
+        Number.isFinite(impacto) &&
+        impacto <= this.radio
+      ) {
+        const acotado = Math.max(impacto, 0);
+        // Nunca más allá del impacto: si el mínimo configurado quedara
+        // detrás del obstáculo, manda el impacto.
+        const conMargen = Math.max(this.distanciaMinima, acotado - this.margenColision);
+        segura = Math.min(acotado, conMargen);
+      }
+    }
+
+    // Acercarse es inmediato: la cámara nunca queda detrás del obstáculo.
+    // Alejarse (obstáculo desaparecido o más lejano) recupera el radio
+    // con suavizado exponencial, sin saltos.
+    if (segura <= this.distanciaActual) {
+      this.distanciaActual = segura;
+    } else {
+      const factorRecuperacion = paso > 0
+        ? (this.retardoRecuperacion > 0
+            ? 1 - Math.exp(-paso / this.retardoRecuperacion)
+            : 1)
+        : 0;
+      this.distanciaActual += (segura - this.distanciaActual) * factorRecuperacion;
+    }
+
+    // --- 5. Posición esférica alrededor del foco + mira ---
     this.camara.position.set(
-      this.foco.x - Math.sin(this.yawCamara) * horizontal,
-      this.foco.y + vertical,
-      this.foco.z - Math.cos(this.yawCamara) * horizontal,
+      this.foco.x + dirX * this.distanciaActual,
+      this.foco.y + dirY * this.distanciaActual,
+      this.foco.z + dirZ * this.distanciaActual,
     );
     this.camara.lookAt(this.mira.copy(this.foco));
 
-    // --- 5. Sacudida temporal (terremoto): offset + roll tras mirar ---
-    // La posición base se recalcula cada paso en el bloque 4, así que el
+    // --- 6. Sacudida temporal (terremoto): offset + roll tras mirar ---
+    // La posición base se recalcula cada paso en el bloque 5, así que el
     // offset no se acumula. Se conserva la mirada al foco y se añade
     // balanceo alrededor del eje de mira.
     if (this.sacudida !== null) {

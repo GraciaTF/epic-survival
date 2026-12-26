@@ -11,6 +11,7 @@ import { crearConsultaTransitable, crearConsultaZonaJugable } from './mundo/tran
 import { crearConsultaAlturaRio } from './mundo/rio';
 import { DetectorRio } from './mundo/deteccionRio';
 import { crearMundoFisico } from './fisica/mundo';
+import { crearConsultaObstaculoCamara } from './fisica/consultaCamara';
 import { crearControladorPersonaje } from './jugador/control';
 import { CONFIGURACIONES, buscarConfiguracion } from './personajes/configuraciones';
 import { Personaje } from './personajes/personaje';
@@ -155,7 +156,14 @@ escena.scene.add(personaje.objeto);
 // orientación (paso 5, modelo C): al avanzar, el personaje se
 // desplaza según la cámara y se alinea con ella. La cámara lee la
 // entrada directamente (ratón/stick derecho + flechas en bloque).
-const camara = new CamaraTerceraPersona(escena.camera, personaje.objeto, entrada);
+// Colisión de cámara (paso 8): consulta con raycast el mundo Rapier ya
+// creado (tras el `step` inicial, su índice está fresco) desde el foco
+// hacia la posición deseada; solo ve el escenario (terreno, troncos,
+// rocas, puente y árboles caíbles activos), no las cápsulas.
+const consultaObstaculoCamara = crearConsultaObstaculoCamara(fisica.mundo);
+const camara = new CamaraTerceraPersona(escena.camera, personaje.objeto, entrada, {
+  consultaObstaculo: consultaObstaculoCamara,
+});
 const movimiento = new ControladorMovimiento(
   personaje,
   entrada,
@@ -433,17 +441,17 @@ function reiniciarPartida(): void {
     vista.colocarEn(escena.scene, posicion);
   }
 
-  // Cámara después de recolocar al jugador: encuadre inicial sin sacudida.
+  // Un paso físico refresca el índice de consultas de Rapier con las
+  // cápsulas, piezas del puente y árboles ya recolocados; después se
+  // reinicia la cámara para que su raycast vea el estado nuevo y recupere
+  // el encuadre inicial sin sacudida ni distancia acortada heredada.
+  fisica.mundo.step();
   camara.reiniciar();
 
   // Esprint (espera de 5 s sin botas), HUD y pantalla de resultados.
   sincronizarEsprint(partida);
   hud.actualizar(partida);
   pantallaResultado.ocultar();
-
-  // Un paso físico refresca el índice de consultas de Rapier con las
-  // cápsulas y piezas del escenario ya recolocadas.
-  fisica.mundo.step();
 }
 
 const juego: Juego = {

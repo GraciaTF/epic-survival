@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
 import { CamaraTerceraPersona } from './camara';
-import type { SacudidaCamara } from './camara';
+import type { ConsultaObstaculoCamara, PuntoMundo, SacudidaCamara } from './camara';
 import type { Entrada } from './entrada';
 
 /*
@@ -519,5 +519,388 @@ describe('CamaraTerceraPersona: reinicio para una partida nueva', () => {
       -3 - Math.cos(-1.2) * CONFIG.camara.distancia,
       10,
     );
+  });
+});
+
+/*
+ * Pruebas de la colisión de la cámara (paso 8) con una consulta de
+ * obstáculos controlable:
+ *
+ * - sin obstáculo se conserva exactamente el encuadre habitual;
+ * - un obstáculo acerca la cámara en el acto hasta el margen anterior al
+ *   impacto, nunca más allá del propio impacto;
+ * - al desaparecer el obstáculo la distancia se recupera suavemente y sin
+ *   saltos hasta el radio original;
+ * - un obstáculo fijo no provoca oscilaciones (la consulta se lanza
+ *   siempre hacia la posición deseada completa);
+ * - giro, inclinación y mirada al foco siguen funcionando con colisión;
+ * - `reiniciar` descarta la distancia acortada y vuelve a consultar.
+ */
+
+interface LlamadaConsulta {
+  readonly origen: PuntoMundo;
+  readonly direccion: PuntoMundo;
+  readonly distanciaMaxima: number;
+}
+
+interface ObstaculoControlable {
+  distancia: number | null;
+  readonly llamadas: readonly LlamadaConsulta[];
+  readonly consulta: ConsultaObstaculoCamara;
+}
+
+function crearObstaculoControlable(distanciaInicial: number | null): ObstaculoControlable {
+  let distancia: number | null = distanciaInicial;
+  const llamadas: LlamadaConsulta[] = [];
+  return {
+    get distancia(): number | null {
+      return distancia;
+    },
+    set distancia(valor: number | null) {
+      distancia = valor;
+    },
+    llamadas,
+    consulta(origen, direccion, distanciaMaxima) {
+      llamadas.push({
+        origen: { x: origen.x, y: origen.y, z: origen.z },
+        direccion: { x: direccion.x, y: direccion.y, z: direccion.z },
+        distanciaMaxima,
+      });
+      return distancia;
+    },
+  };
+}
+
+interface AjustesColision {
+  yaw: number;
+  margenColision: number;
+  distanciaMinima: number;
+  retardoRecuperacion: number;
+}
+
+const AJUSTES_COLISION_BASE: AjustesColision = {
+  yaw: 0,
+  margenColision: 0.2,
+  distanciaMinima: 0.1,
+  retardoRecuperacion: 0.3,
+};
+
+interface BancoColision {
+  readonly objetivo: THREE.Object3D;
+  readonly perspectiva: THREE.PerspectiveCamera;
+  readonly camara: CamaraTerceraPersona;
+  readonly ejes: EjesEntrada;
+  readonly obstaculo: ObstaculoControlable;
+  readonly radio: number;
+}
+
+function crearBancoColision(
+  distanciaInicial: number | null,
+  sobremesa: Partial<AjustesColision> = {},
+): BancoColision {
+  const { entrada, ejes } = crearEntradaFalsa();
+  const yaw = sobremesa.yaw ?? AJUSTES_COLISION_BASE.yaw;
+  const margenColision = sobremesa.margenColision ?? AJUSTES_COLISION_BASE.margenColision;
+  const distanciaMinima = sobremesa.distanciaMinima ?? AJUSTES_COLISION_BASE.distanciaMinima;
+  const retardoRecuperacion =
+    sobremesa.retardoRecuperacion ?? AJUSTES_COLISION_BASE.retardoRecuperacion;
+  const objetivo = new THREE.Object3D();
+  objetivo.position.set(1, 2, 3);
+  objetivo.rotation.y = yaw;
+  const obstaculo = crearObstaculoControlable(distanciaInicial);
+  const perspectiva = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  const camara = new CamaraTerceraPersona(perspectiva, objetivo, entrada, {
+    consultaObstaculo: obstaculo.consulta,
+    margenColision,
+    distanciaMinima,
+    retardoRecuperacion,
+  });
+  const radio = Math.hypot(
+    CONFIG.camara.distancia,
+    CONFIG.camara.altura - CONFIG.camara.puntoMira,
+  );
+  return { objetivo, perspectiva, camara, ejes, obstaculo, radio };
+}
+
+/** Dirección unitaria esférica del foco hacia la cámara deseada. */
+function direccionEsferica(yaw: number, pitch: number): THREE.Vector3 {
+  const cosPitch = Math.cos(pitch);
+  return new THREE.Vector3(
+    -Math.sin(yaw) * cosPitch,
+    Math.sin(pitch),
+    -Math.cos(yaw) * cosPitch,
+  );
+}
+
+/** Distancia de la cámara al foco suavizado (objeto quieto: el foco es fijo). */
+function distanciaAlFoco(banco: BancoColision): number {
+  return banco.perspectiva.position.distanceTo(focoDe(banco.objetivo));
+}
+
+/** Comprueba que la cámara mira exactamente al foco. */
+function esperarMiradaAlFoco(banco: BancoColision): void {
+  const foco = focoDe(banco.objetivo);
+  const direccion = banco.perspectiva.getWorldDirection(new THREE.Vector3());
+  const esperada = foco.clone().sub(banco.perspectiva.position).normalize();
+  expect(direccion.dot(esperada)).toBeCloseTo(1, 9);
+}
+
+describe('CamaraTerceraPersona: colisión con obstáculos', () => {
+  it('sin obstáculo conserva la distancia y el encuadre habituales y consulta hacia la cámara deseada', () => {
+    const banco = crearBancoColision(null);
+    const { camara, perspectiva, objetivo, obstaculo, radio } = banco;
+    const { distancia, altura } = CONFIG.camara;
+    const foco = focoDe(objetivo);
+
+    // El constructor ya consulta y, sin impacto, deja el encuadre histórico.
+    expect(obstaculo.llamadas).toHaveLength(1);
+    expect(camara.distanciaEfectiva).toBeCloseTo(radio, 12);
+    expect(distanciaAlFoco(banco)).toBeCloseTo(radio, 10);
+    expect(perspectiva.position.x).toBeCloseTo(objetivo.position.x, 10);
+    expect(perspectiva.position.y).toBeCloseTo(objetivo.position.y + altura, 10);
+    expect(perspectiva.position.z).toBeCloseTo(objetivo.position.z - distancia, 10);
+    esperarMiradaAlFoco(banco);
+
+    // La consulta sale del foco, con dirección unitaria hacia la cámara
+    // deseada y alcance igual al radio completo.
+    const primera = obstaculo.llamadas[0];
+    expect(primera).toBeDefined();
+    if (primera === undefined) {
+      return;
+    }
+    expect(primera.origen.x).toBeCloseTo(foco.x, 10);
+    expect(primera.origen.y).toBeCloseTo(foco.y, 10);
+    expect(primera.origen.z).toBeCloseTo(foco.z, 10);
+    expect(primera.distanciaMaxima).toBeCloseTo(radio, 12);
+    const direccion = new THREE.Vector3(
+      primera.direccion.x,
+      primera.direccion.y,
+      primera.direccion.z,
+    );
+    expect(direccion.length()).toBeCloseTo(1, 12);
+    const direccionDeseada = perspectiva.position.clone().sub(foco).normalize();
+    expect(direccion.dot(direccionDeseada)).toBeCloseTo(1, 10);
+
+    // Durante muchos pasos se mantiene exactamente igual y se consulta
+    // una vez por paso.
+    for (let i = 0; i < 120; i++) {
+      camara.actualizar(1 / 60);
+      expect(camara.distanciaEfectiva).toBeCloseTo(radio, 12);
+    }
+    expect(obstaculo.llamadas).toHaveLength(121);
+    expect(perspectiva.position.x).toBeCloseTo(objetivo.position.x, 10);
+    expect(perspectiva.position.y).toBeCloseTo(objetivo.position.y + altura, 10);
+    expect(perspectiva.position.z).toBeCloseTo(objetivo.position.z - distancia, 10);
+    esperarMiradaAlFoco(banco);
+  });
+
+  it('con un obstáculo acerca la cámara en el acto hasta antes del impacto y nunca lo atraviesa', () => {
+    const margen = 0.2;
+    const banco = crearBancoColision(2.4, {
+      margenColision: margen,
+      distanciaMinima: 0.1,
+    });
+    const { camara, perspectiva, objetivo, radio } = banco;
+    const foco = focoDe(objetivo);
+
+    // Desde el constructor: 2,4 − 0,2 = 2,2 m; misma dirección esférica.
+    expect(camara.distanciaEfectiva).toBeCloseTo(2.2, 12);
+    expect(distanciaAlFoco(banco)).toBeCloseTo(2.2, 10);
+    const direccion = direccionEsferica(camara.orientacion, camara.inclinacion);
+    expect(
+      perspectiva.position.clone().sub(foco).normalize().dot(direccion),
+    ).toBeCloseTo(1, 10);
+    esperarMiradaAlFoco(banco);
+
+    // El obstáculo se acerca: la cámara se acerca en el mismo paso y
+    // queda siempre antes del impacto.
+    banco.obstaculo.distancia = 1.1;
+    camara.actualizar(1 / 60);
+    expect(camara.distanciaEfectiva).toBeCloseTo(1.1 - margen, 12);
+    expect(perspectiva.position.distanceTo(foco)).toBeCloseTo(1.1 - margen, 10);
+    expect(distanciaAlFoco(banco)).toBeLessThan(1.1);
+    expect(
+      perspectiva.position.clone().sub(foco).normalize().dot(direccion),
+    ).toBeCloseTo(1, 10);
+    esperarMiradaAlFoco(banco);
+
+    // Impacto tan cerca que el margen quedaría por detrás del mínimo:
+    // manda la distancia mínima, todavía antes del impacto.
+    banco.obstaculo.distancia = 0.2;
+    camara.actualizar(1 / 60);
+    expect(camara.distanciaEfectiva).toBeCloseTo(0.1, 12);
+    expect(camara.distanciaEfectiva).toBeLessThan(0.2);
+
+    // Impacto aún más cerca que el mínimo: la cámara se queda en el
+    // impacto, nunca más allá de él.
+    banco.obstaculo.distancia = 0.05;
+    camara.actualizar(1 / 60);
+    expect(camara.distanciaEfectiva).toBeCloseTo(0.05, 12);
+    expect(camara.distanciaEfectiva).toBeLessThanOrEqual(0.05);
+    esperarMiradaAlFoco(banco);
+
+    // Un obstáculo justo en el radio completo también acerca (deja el
+    // margen); uno más allá del alcance se ignora.
+    const bancoBorde = crearBancoColision(radio, { margenColision: margen });
+    expect(bancoBorde.camara.distanciaEfectiva).toBeCloseTo(radio - margen, 12);
+    const bancoLejos = crearBancoColision(radio + 1, { margenColision: margen });
+    expect(bancoLejos.camara.distanciaEfectiva).toBeCloseTo(radio, 12);
+  });
+
+  it('ignora impactos no finitos o fuera del alcance', () => {
+    for (const valor of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      const banco = crearBancoColision(valor);
+      expect(banco.camara.distanciaEfectiva).toBeCloseTo(banco.radio, 12);
+    }
+  });
+
+  it('al desaparecer el obstáculo recupera la distancia original suavemente y sin saltos', () => {
+    const banco = crearBancoColision(2.4);
+    const { camara, perspectiva, objetivo, radio } = banco;
+    const foco = focoDe(objetivo);
+    const paso = 1 / 60;
+    expect(camara.distanciaEfectiva).toBeCloseTo(2.2, 12);
+
+    // Desaparece el obstáculo: la recuperación es gradual, monótona y
+    // cada paso avanza menos que el anterior (exponencial).
+    banco.obstaculo.distancia = null;
+    let anterior = camara.distanciaEfectiva;
+    let incrementoAnterior = Number.POSITIVE_INFINITY;
+    let primerIncremento = 0;
+    for (let i = 0; i < 150; i++) {
+      camara.actualizar(paso);
+      const actual = camara.distanciaEfectiva;
+      expect(actual).toBeLessThanOrEqual(radio + 1e-12);
+      expect(actual).toBeGreaterThan(anterior);
+      const incremento = actual - anterior;
+      if (i === 0) {
+        primerIncremento = incremento;
+      }
+      expect(incremento).toBeLessThanOrEqual(incrementoAnterior + 1e-12);
+      expect(perspectiva.position.distanceTo(foco)).toBeCloseTo(actual, 10);
+      esperarMiradaAlFoco(banco);
+      anterior = actual;
+      incrementoAnterior = incremento;
+    }
+
+    // Ni salto instantáneo al desaparecer ni estancamiento: el primer
+    // paso solo recorre una fracción pequeña del hueco y a los 2,5 s casi
+    // se ha restablecido el radio completo.
+    expect(primerIncremento).toBeGreaterThan(0);
+    expect(primerIncremento).toBeLessThan((radio - 2.2) * 0.1);
+    expect(anterior).toBeLessThan(radio);
+    expect(anterior).toBeCloseTo(radio, 2);
+    expect(anterior).toBeGreaterThan(radio - 0.01);
+
+    // Con tiempo suficiente vuelve exactamente al radio original.
+    camara.actualizar(30);
+    expect(camara.distanciaEfectiva).toBeCloseTo(radio, 12);
+    expect(distanciaAlFoco(banco)).toBeCloseTo(radio, 10);
+    esperarMiradaAlFoco(banco);
+  });
+
+  it('un obstáculo fijo no provoca oscilaciones y, si reaparece, vuelve a acercar sin atravesarlo', () => {
+    const banco = crearBancoColision(2.0);
+    const { camara, perspectiva, obstaculo, radio } = banco;
+    expect(camara.distanciaEfectiva).toBeCloseTo(1.8, 12);
+
+    // 2 s con el obstáculo fijo: distancia y posición constantes, sin
+    // vibración; la consulta siempre apunta a la cámara deseada completa.
+    const posicionInicial = perspectiva.position.clone();
+    for (let i = 0; i < 120; i++) {
+      camara.actualizar(1 / 60);
+      expect(camara.distanciaEfectiva).toBeCloseTo(1.8, 12);
+      expect(perspectiva.position.distanceTo(posicionInicial)).toBeLessThan(1e-12);
+    }
+    const ultima = obstaculo.llamadas[obstaculo.llamadas.length - 1];
+    expect(ultima).toBeDefined();
+    expect(ultima?.distanciaMaxima).toBeCloseTo(radio, 12);
+
+    // Desaparece y empieza a recuperarse; antes de completar, reaparece el
+    // mismo obstáculo: se acorta de nuevo en el acto y no lo atraviesa.
+    obstaculo.distancia = null;
+    for (let i = 0; i < 10; i++) {
+      camara.actualizar(1 / 60);
+    }
+    expect(camara.distanciaEfectiva).toBeGreaterThan(1.8);
+    expect(camara.distanciaEfectiva).toBeLessThan(radio);
+
+    obstaculo.distancia = 2.0;
+    camara.actualizar(1 / 60);
+    expect(camara.distanciaEfectiva).toBeCloseTo(1.8, 12);
+    expect(camara.distanciaEfectiva).toBeLessThan(2.0);
+    expect(perspectiva.position.distanceTo(posicionInicial)).toBeLessThan(1e-10);
+  });
+
+  it('conserva giro, inclinación y mirada al foco con un obstáculo activo', () => {
+    const banco = crearBancoColision(2.4, { yaw: 0.4 });
+    const { camara, perspectiva, objetivo, ejes, obstaculo, radio } = banco;
+    const foco = focoDe(objetivo);
+    expect(camara.distanciaEfectiva).toBeCloseTo(2.2, 12);
+
+    ejes.giroCamara = 0.7;
+    ejes.inclinacionCamara = 0.2;
+    ejes.girar = -0.3;
+    const paso = 0.5;
+    camara.actualizar(paso);
+
+    const yawEsperado =
+      0.4 - (0.7 * CONFIG.camara.sensibilidadGiro + -0.3 * CONFIG.movimiento.velocidadGiro) * paso;
+    const pitchEsperado =
+      Math.atan2(CONFIG.camara.altura - CONFIG.camara.puntoMira, CONFIG.camara.distancia) +
+      0.2 * CONFIG.camara.sensibilidadGiro * paso;
+    expect(camara.orientacion).toBeCloseTo(yawEsperado, 12);
+    expect(camara.inclinacion).toBeCloseTo(pitchEsperado, 12);
+
+    // La colisión se aplica en la nueva dirección, a la distancia acortada
+    // por el obstáculo, sin alterar el encuadre angular.
+    expect(camara.distanciaEfectiva).toBeCloseTo(2.2, 12);
+    const direccion = direccionEsferica(yawEsperado, pitchEsperado);
+    const desdeFoco = perspectiva.position.clone().sub(foco);
+    expect(desdeFoco.length()).toBeCloseTo(2.2, 10);
+    expect(desdeFoco.normalize().dot(direccion)).toBeCloseTo(1, 10);
+    esperarMiradaAlFoco(banco);
+
+    const ultima = obstaculo.llamadas[obstaculo.llamadas.length - 1];
+    expect(ultima).toBeDefined();
+    if (ultima === undefined) {
+      return;
+    }
+    expect(ultima.distanciaMaxima).toBeCloseTo(radio, 12);
+    const direccionConsultada = new THREE.Vector3(
+      ultima.direccion.x,
+      ultima.direccion.y,
+      ultima.direccion.z,
+    );
+    expect(direccionConsultada.dot(direccion)).toBeCloseTo(1, 10);
+  });
+
+  it('reiniciar descarta la distancia acortada y vuelve a consultar el obstáculo', () => {
+    const banco = crearBancoColision(2.4);
+    const { camara, perspectiva, objetivo, obstaculo, radio } = banco;
+    expect(camara.distanciaEfectiva).toBeCloseTo(2.2, 12);
+
+    // Sin obstáculo, el reinicio recupera el radio completo en el acto
+    // (sin esperar la recuperación suave).
+    obstaculo.distancia = null;
+    objetivo.position.set(-4, 1, 2);
+    objetivo.rotation.y = 0;
+    camara.reiniciar();
+    expect(camara.distanciaEfectiva).toBeCloseTo(radio, 12);
+    expect(perspectiva.position.x).toBeCloseTo(-4, 10);
+    expect(perspectiva.position.y).toBeCloseTo(1 + CONFIG.camara.altura, 10);
+    expect(perspectiva.position.z).toBeCloseTo(2 - CONFIG.camara.distancia, 10);
+    esperarMiradaAlFoco(banco);
+
+    // Con obstáculo, el reinicio vuelve a aplicar la colisión ya mismo.
+    obstaculo.distancia = 1.5;
+    camara.reiniciar();
+    expect(camara.distanciaEfectiva).toBeCloseTo(1.3, 12);
+    expect(perspectiva.position.distanceTo(focoDe(objetivo))).toBeCloseTo(1.3, 10);
+    esperarMiradaAlFoco(banco);
   });
 });
