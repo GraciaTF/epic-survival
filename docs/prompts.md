@@ -1249,3 +1249,265 @@ Vamos a implementar el Paso 6 de Epic Survival: el marcador de vidas (HUD).
 15. No hagas commits, pushes ni despliegues.
 
 Al terminar, explica los archivos modificados y las comprobaciones realizadas.
+
+### Paso 7 - La partida
+//En este paso he tenido que solucionar varios problemas que arrastraba e implementar elementos que necesito para conseguir un mínimo jugable. Por ello, he dividido este paso en pequeñas fases:
+
+#### Fase 1: río y puente
+
+Epic Survival, fase 1 del paso 7: corregir puente, río y físicas.
+
+Necesito un diagnóstico técnico completo, SIN MODIFICAR NINGÚN ARCHIVO.
+
+1. PUENTE:
+- Investiga por qué el jugador no consigue caminar sobre el puente.
+- Revisa la geometría GLB, los colliders de Rapier y el controlador cinemático.
+- Comprueba alturas, desniveles, autostep, snap-to-ground y posibles colisiones con bordes.
+- Identifica la causa exacta y propón una solución.
+
+2. RÍO:
+- Revisa la geometría del agua, su profundidad y su detección.
+- Comprueba cómo se detecta la entrada del jugador y de los bots.
+- Investiga cómo impedir que puedan caminar normalmente por el agua.
+- Propón cómo representar visualmente un río peligroso con profundidad o corriente.
+
+3. FÍSICAS:
+- Revisa cómo se sincronizan el personaje visual, la cápsula física y las animaciones.
+- Comprueba qué limitaciones existen actualmente para las caídas y el movimiento en el agua.
+
+4. REGLAS:
+- Comprueba que entrar en el río resta una vida y que no se repite el daño mientras se permanece dentro.
+- Respeta las tres vidas iniciales y la protección futura del salvavidas.
+
+Devuelve:
+- Causa concreta de cada problema.
+- Archivos y funciones implicados.
+- Solución técnica propuesta.
+- Orden recomendado de implementación.
+- Pruebas necesarias para verificar las correcciones.
+
+No implementes nada todavía. No hagas commits, pushes ni despliegues.
+
+
+//Con un diagnóstico claro, procedo a corregir el puente:
+Corregir el puente:
+
+El diagnóstico ha identificado que la cubierta está a 2.23 m, mientras que el terreno en sus extremos está entre 1.77 y 1.87 m. El autostep de 0.35 m no permite superar esos desniveles.
+
+OBJETIVOS:
+1. Revisa herramientas/blender/jungla.py y la geometría actual del puente.
+2. Modifica el generador para construir rampas de acceso en ambos extremos, adaptadas a la altura real del terreno.
+3. Diseña rampas transitables, con pendientes suaves y sin escalones superiores al autostep.
+4. Mantén la estética del puente y sus barandillas.
+5. Comprueba que la transición entre terreno, rampa y cubierta sea continua.
+6. Revisa la geometría física para asegurar una superficie de paso continua bajo los tablones y evitar problemas futuros con la gravedad.
+7. Regenera public/modelos/jungla.glb mediante el procedimiento habitual del proyecto.
+8. No aumentes el autostep global para solucionar este problema.
+9. Revisa si es necesario ajustar las consultas de suelo y transitabilidad para que jugador y bots reconozcan correctamente los nuevos accesos.
+10. Añade o actualiza pruebas para verificar el cruce completo en ambos sentidos, por ambos extremos y sin quedar bloqueado.
+
+Ejecuta npm test y npm run build.
+
+No modifiques el río, la gravedad, las animaciones ni las reglas de partida en esta fase.
+No modifiques docs/prompts.md.
+No hagas commits, pushes ni despliegues.
+
+Al terminar, explica los cambios realizados y los resultados de las pruebas.
+
+#### Fase 2: gravedad y caídas
+
+Gravedad y caídas físicas reales.
+
+1. Revisa la arquitectura actual de física, movimiento, jugador y bots antes de modificar.
+2. Incorpora gravedad y velocidad vertical para jugadores y bots, utilizando el mismo sistema físico.
+3. Detecta los estados de personaje apoyado, en el aire, cayendo y aterrizando.
+4. Ajusta el snap-to-ground para evitar teletransportes verticales desde grandes alturas.
+5. Mantén las colisiones del puente intacto, incluidas cubierta, rampas y barandillas. 
+6. Prepara la física para que las piezas del puente puedan destruirse o desactivarse individualmente, eliminando también sus colisiones cuando corresponda. No implementes todavía el terremoto ni la destrucción efectiva. La idea es que se desmorone y si un personaje se encuentra en él, caiga al agua.
+7. Sincroniza correctamente las cápsulas físicas y los modelos visuales durante el movimiento y las caídas.
+8. Conserva el movimiento horizontal, aceleración, frenado y giro actuales.
+9. Añade pruebas unitarias y pruebas de integración con Rapier y el GLB real: gravedad, aterrizajes, puente intacto y caída a través de una zona sin colisión.
+10. Ejecuta `npm test` y `npm run build`.
+
+No implementes todavía daños por caída, animaciones de muerte, pérdida de vidas, reapariciones, corriente del río ni terremotos.
+No modifiques `docs/prompts.md`.
+No hagas commits, pushes ni despliegues.
+
+Al terminar, explica los cambios realizados, las decisiones técnicas, las pruebas y cualquier limitación pendiente.
+
+#### Fase 3: muerte y reaparición
+
+Ciclo de daño, muerte y reaparición.
+
+1. Revisa las reglas actuales, Personaje, animaciones, ControladorMovimiento, bots, físicas y HUD.
+2. Integra la animación `Death01`, que debe reproducirse SIEMPRE que un personaje pierde una vida.
+3. Al recibir daño, descuenta una vida mediante las reglas existentes y bloquea movimiento y nuevos daños durante la animación.
+4. Si quedan vidas, al terminar `Death01` reaparece en el punto inicial de la partida, en una posición segura, y recupera el control.
+5. Si pierde la última vida, reproduce igualmente `Death01`, pero queda eliminado y no reaparece.
+6. Aplica exactamente el mismo ciclo a jugadores y bots.
+7. Actualiza el HUD con cada pérdida de vida y eliminación.
+8. Conecta el peligro del río existente con este ciclo: entrar en el agua debe provocar la muerte y no permitir seguir caminando por el cauce.
+9. Respeta la protección del salvavidas que ya contemplan las reglas. No implementes todavía el objeto ni su recogida.
+10. Comprueba que no se repiten daños durante la animación ni se producen reapariciones múltiples.
+11. Añade pruebas para pérdidas de vida, animación, bloqueo de movimiento, reaparición, eliminación definitiva, jugador, bots y protección del río.
+12. Ejecuta `npm test` y `npm run build`.
+
+No implementes todavía terremotos, tsunami, serpiente, trampas ni nuevos objetos.
+No modifiques docs/prompts.md.
+No hagas commits, pushes ni despliegues.
+
+Al terminar, explica los cambios, las decisiones técnicas y los resultados de las pruebas.
+
+//Observo que aparece en el punto en que ha muerto, quiero que aparezca en el punto inicial de la partida:
+
+Corrige el punto de reaparición en Epic Survival.
+Problema: actualmente, cuando un personaje pierde una vida, reproduce Death01, pero reaparece en el mismo lugar donde murió.
+
+Comportamiento esperado:
+1. Cada participante debe conservar su posición inicial de aparición al comenzar la partida.
+2. Cuando termina Death01 y todavía le quedan vidas, debe reaparecer en esa posición inicial, independientemente de dónde haya muerto.
+3. Aplica el comportamiento tanto al jugador humano como a todos los bots.
+4. La cápsula física y el modelo visual deben quedar sincronizados en la posición inicial.
+5. Reinicia las velocidades y el estado vertical para evitar que conserve inercia o siga cayendo tras reaparecer.
+6. No cambies las reglas de vidas, la animación Death01 ni el comportamiento de eliminación definitiva.
+
+Añade pruebas que comprueben que un personaje que muere lejos de su aparición vuelve exactamente a sus coordenadas iniciales, tanto para jugador como para bots.
+
+Ejecuta npm test y npm run build.
+
+No modifiques docs/prompts.md. No hagas commits, pushes ni despliegues.
+
+Explica la causa encontrada, la solución y los resultados de las pruebas.
+
+#### Fase 4: Objetos
+** salvavidas **
+
+Implementa el salvavidas como primer objeto protector de Epic Survival.
+
+1. Revisa docs/diseno.md y la arquitectura actual de reglas, escenario, objetos, participantes y HUD.
+2. Debe existir exactamente un salvavidas por partida.
+3. Su posición se sortea al comenzar cada partida, entre ubicaciones válidas del escenario.
+4. Debe aparecer en terreno transitable, accesible y fuera del río y del mar.
+5. La posición debe permanecer fija durante esa partida y volver a sortearse en la siguiente.
+6. Utiliza aleatoriedad controlada o inyectable para poder probar el comportamiento de forma determinista.
+7. Implementa su representación visual y la detección de recogida por los participantes.
+8. Al recogerlo, desaparece del escenario y se incorpora al inventario del participante. Crea un pequeño tablero que muestre a cada participante su inventario.
+9. El salvavidas protege del río y del tsunami, no se consume y no protege de otros peligros.
+10. Permite que jugador y bots puedan recogerlo utilizando la arquitectura existente.
+11. Muestra claramente en el HUD quién lo lleva.
+12. Añade pruebas de aparición única, aleatoriedad, recogida, inventario y protección.
+13. Ejecuta npm test y npm run build.
+
+No implementes todavía otros objetos, peligros ni trampas.
+No modifiques docs/prompts.md. No hagas commits, pushes ni despliegues.
+
+Explica los cambios, las decisiones técnicas y los resultados de las pruebas.
+
+** casco **
+
+Implementa el casco como segundo objeto protector de Epic Survival.
+
+1. Revisa docs/diseno.md y reutiliza la arquitectura creada para el salvavidas.
+2. Debe existir exactamente un casco por partida, situado aleatoriamente en una zona transitable, accesible y fuera del agua y del puente.
+3. Su posición permanece fija durante la partida y se vuelve a sortear al iniciar otra.
+4. Utiliza el generador aleatorio compartido y permite controlar el sorteo en pruebas.
+5. Crea su representación visual 3D y animación suave.
+6. Permite recogerlo tanto al jugador como a los bots mediante la detección existente.
+7. Al recogerlo, desaparece del escenario y se incorpora al inventario.
+8. El casco protege una sola vez del peligro de caída de un árbol. Al absorber ese daño, se consume.
+9. No debe proteger del río, tsunami ni otros peligros.
+10. Actualiza el HUD para mostrar quién lleva el casco y reflejar su consumo.
+11. Añade pruebas de aparición única, sorteo, recogida, inventario, protección y consumo.
+12. Comprueba la integración con las reglas existentes y el salvavidas.
+
+Ejecuta npm test y npm run build.
+
+No implementes todavía otros objetos, peligros ni trampas.
+No modifiques docs/prompts.md. No hagas commits, pushes ni despliegues.
+
+Al terminar, explica los cambios y los resultados de las pruebas.
+
+** botas **
+
+Implementa las botas de velocidad como tercer objeto protector de Epic Survival.
+
+1. Revisa docs/diseno.md y reutiliza ObjetoUnico, la arquitectura del salvavidas y del casco.
+2. Debe existir exactamente un par de botas por partida, en una ubicación aleatoria, transitable, accesible y fuera del agua y del puente.
+3. Su posición permanece fija durante la partida y se vuelve a sortear en la siguiente.
+4. Utiliza el generador aleatorio compartido y permite controlar el sorteo en pruebas.
+5. Crea su representación visual 3D con animación suave.
+6. Permite recogerlas tanto al jugador como a los bots.
+7. Al recogerlas, desaparecen del escenario y se incorporan al inventario.
+8. Al llevarlas, reducen la espera entre sprints de 5 a 3 segundos. No alteres la duración del sprint, que sigue siendo de 1,5 segundos.
+9. Al perderlas o iniciar una nueva partida, restablece la espera correspondiente.
+10. Actualiza el HUD para mostrar quién lleva las botas.
+11. Añade pruebas de aparición, sorteo, recogida, inventario, efecto sobre el sprint y convivencia con los otros protectores.
+12. Comprueba que jugador y bots reciben correctamente el efecto.
+
+Ejecuta npm test y npm run build.
+
+No implementes todavía otros objetos, peligros ni trampas.
+No modifiques docs/prompts.md. No hagas commits, pushes ni despliegues.
+
+Al terminar, explica los cambios, las decisiones técnicas y los resultados de las pruebas.
+
+
+//Le pido algunos ajustes:
+Analiza cómo están implementados actualmente los tres objetos (botas, casco y salvavidas), su aparición, recogida e inventario, así como el HUD.
+Queremos implementar conjuntamente:
+1. Cofres que oculten los objetos. Primer contacto: se abre y revela su contenido. Segundo contacto: se recoge el objeto. Después desaparece.
+2. Un marcador de inventario privado que muestre exclusivamente los objetos del jugador local, nunca los de otros jugadores ni bots.
+Revisa la arquitectura actual e identifica los archivos y cambios necesarios para implementar ambas funcionalidades sin duplicar lógica ni romper el funcionamiento existente.
+
+No modifiques ningún archivo, no hagas commits ni pushes. Devuelve un diagnóstico y una propuesta de implementación.
+
+//Acepto su propuesta:
+Implementa el sistema de cofres y el inventario privado siguiendo el diagnóstico aprobado.
+Los tres objetos actuales (botas, casco y salvavidas) aparecerán ocultos en cofres idénticos.
+Primer contacto: abrir y revelar el contenido. Segundo contacto (saliendo y volviendo a entrar): recogerlo. Cualquier participante podrá recoger un cofre abierto.
+El HUD de vidas seguirá siendo público, pero el inventario mostrará exclusivamente los objetos del jugador local, sin revelar los de otros jugadores ni bots.
+Añade y adapta las pruebas necesarias. No modifiques `docs/`, no hagas commits ni pushes.
+
+#### Fase 5: Peligros y catástrofes
+
+Implementa Peligros y catástrofes de Epic Survival.
+Lee primero `docs/diseno.md`, especialmente el apartado 3.5, y respeta todas las decisiones de diseño allí establecidas.
+Analiza la arquitectura existente e integra los peligros, sus avisos visuales y el director que gestione la selección, temporización y repetición de fenómenos.
+Añade las pruebas necesarias y verifica que no se rompan los sistemas existentes.
+No modifiques `docs/`, no hagas commits ni pushes.
+
+#### Fase 6: Trampas
+
+//Esta fase la he dejado para más adelante
+
+#### Fase 7: Integración
+Analiza la fase 7: Integración y simulación de Epic Survival.
+Revisa `docs/diseno.md` y toda la implementación actual para comprobar si se puede jugar una partida completa de principio a fin.
+Identifica funcionalidades pendientes, errores de integración, comportamientos incompletos y pruebas que falten.
+Presta especial atención a la interacción entre jugador, bots, físicas, vidas, reapariciones, cofres, objetos, peligros y final de partida.
+No modifiques ningún archivo ni hagas commits o pushes. Devuelve un diagnóstico y una propuesta de trabajo ordenada por prioridades.
+
+//Abordamos lo imprescindible:
+Implementa el cierre y reinicio de partida de Epic Survival.
+
+- Cuando termine la partida, muestra una pantalla de resultados con el nombre y personaje del ganador, tanto si es jugador humano como si es un bot.
+- Si no hay ganador (por ejemplo, eliminación simultánea de todos), muestra un mensaje adecuado.
+- Añade un botón «Volver a jugar» que reinicie la partida desde cero.
+- El reinicio debe restaurar vidas, participantes, posiciones, cofres, objetos, peligros, físicas y estado del escenario, sin duplicar entidades ni mantener temporizadores o efectos de la partida anterior.
+- Al finalizar la partida, detén el movimiento y evita nuevas activaciones de peligros, daños o interacciones.
+- Integra la solución respetando la arquitectura existente.
+
+Añade las pruebas necesarias y verifica `npm test` y `npm run build`.
+
+No modifiques `docs/`, no hagas commits ni pushes.
+
+//Otras correcciones, el mar:
+Analiza y completa estos dos puntos de Epic Survival:
+
+1. **Muertes simultáneas:** comprueba si el problema de eliminación y reaparición física cuando se reciben varios impactos en el mismo paso ya está solucionado. Si lo está, no lo modifiques. Si no, corrígelo respetando las reglas de vidas, animación Death01 y reaparición.
+
+2. **Límite del mar:** el mar NO causa daño. El jugador puede caminar dentro del agua hasta cierta profundidad, pero debe existir una barrera invisible que le impida avanzar más allá y salir de la zona jugable. El tsunami sigue siendo un peligro independiente que sí resta vidas. Los bots deben respetar también este límite.
+
+Añade las pruebas necesarias y verifica `npm test` y `npm run build`.
+
+No modifiques `docs/`, no hagas commits ni pushes.

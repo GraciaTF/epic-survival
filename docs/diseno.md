@@ -57,13 +57,13 @@ Se distinguen dos categorías:
 
 **Objetos protectores**
 
-- **Botas de velocidad:** reducen el tiempo de espera entre esprints de 5 a 3 segundos. El esprint mantiene su duración de 1,5 segundos.
-- **Casco protector:** evita que el jugador pierda una vida si le cae encima un árbol. Se consume automáticamente después de protegerlo del primer impacto.
-- **Traje de bombero:** protege al jugador frente al fuego y los incendios.
-- **Salvavidas:** protege frente a los peligros relacionados con el agua, como las caídas al río o al mar y los tsunamis.
+Para el mínimo jugable se implementarán inicialmente tres objetos:
+- Botas de velocidad: reducen el tiempo de espera entre esprints de 5 a 3 segundos. El esprint mantiene su duración de 1,5 segundos.
+- Casco protector: evita que el jugador pierda una vida si le cae encima un árbol. Se consume automáticamente después de protegerlo del primer impacto.
+- Salvavidas: protege frente a los peligros relacionados con el agua, como las caídas al río o al mar y los tsunamis.
 
-El traje de bombero y el salvavidas son incompatibles: el jugador solo podrá tener uno de ellos al mismo tiempo.
-
+Está previsto incorporar más adelante otros objetos protectores, como el traje de bombero, que protegerá al jugador frente al fuego y los incendios.
+El traje de bombero y el salvavidas serán incompatibles: el jugador solo podrá tener uno de ellos al mismo tiempo.
 Los objetos protectores funcionan automáticamente cuando se produce el peligro frente al que ofrecen protección.
 
 **Trampas**
@@ -81,12 +81,20 @@ Las trampas no afectan al jugador que las ha colocado.
 
 **Aparición y obtención de objetos**
 
-Los objetos estarán repartidos por el escenario y aparecerán de dos formas:
+Todos los objetos, tanto protectores como trampas, aparecerán dentro de cofres repartidos por el escenario. No habrá objetos disponibles directamente sobre el terreno.
 
-- **Objetos iniciales:** algunos estarán disponibles desde el comienzo de la partida. Durante unos segundos se mostrarán mediante puntos brillantes que indicarán su ubicación en el mapa.
-- **Cajas sorpresa:** otros objetos aparecerán a lo largo de la partida dentro de cajas sorpresa. Al recoger una caja, el jugador recibirá automáticamente uno de los objetos disponibles.
+Los cofres tendrán el siguiente funcionamiento:
+- Los cofres estarán cerrados y no mostrarán qué objeto contienen.
+- Cuando un jugador toque un cofre por primera vez, este se abrirá y revelará el objeto que contiene.
+- El jugador deberá volver a tocar el cofre para recoger el objeto.
+- Una vez recogido, el objeto pasará al inventario del jugador y dejará de estar disponible en el escenario.
+- Algunos cofres podrán estar disponibles desde el comienzo de la partida y otros podrán aparecer durante su desarrollo.
 
-Los objetos obtenidos se reflejarán en la interfaz del jugador, indicando cuáles posee o cuáles tiene disponibles para utilizar.
+*Inventario e interfaz*
+
+Cada jugador dispondrá de un pequeño marcador en pantalla que mostrará los objetos que tiene en su inventario.
+Este marcador será privado: cada jugador solo podrá ver sus propios objetos. No se mostrarán los objetos que poseen los demás participantes.
+
 
 **Utilización de los objetos**
 
@@ -104,21 +112,51 @@ Se distinguen tres tipos de peligros:
 - Peligros propios del escenario: elementos o acontecimientos relacionados con el entorno del mapa.
 - Criaturas: animales u otros seres que pueden atacar a los jugadores.
 
-Los peligros pueden contar con avisos previos para que los jugadores tengan la oportunidad de reaccionar y buscar protección.
-Algunos ejemplos de avisos son:
-- Una sombra que indica que un árbol está a punto de caer.
-- Grietas que advierten de que un puente está a punto de romperse.
-- Las trampas colocadas por otros jugadores constituyen un peligro diferente, ya que no cuentan necesariamente con avisos previos.
+Los peligros contarán con avisos previos que permitirán a los jugadores reaccionar y buscar protección.
 
-Peligros previstos para el mapa 1: Jungla
-- Tsunami: una gran ola alcanza una parte de la isla. Los jugadores que se encuentren en la zona afectada mueren.
-- Terremoto: provoca la caída de varios árboles, que pueden golpear a los jugadores.
+Para el mínimo jugable, todos los peligros tendrán un aviso previo de 2 segundos en su primera aparición. Este tiempo se reducirá progresivamente cuando los fenómenos se repitan, hasta alcanzar un mínimo de 0,5 segundos.
+
+**Peligros previstos para el mapa 1: Jungla**
+
+Para el mínimo jugable se implementarán inicialmente tres peligros:
+
+- Terremoto: provoca la caída completa del puente y la caída de un árbol elegido aleatoriamente. En las siguientes apariciones del terremoto, el puente ya estará destruido, por lo que únicamente caerá otro árbol elegido aleatoriamente.
+- Tsunami: una gran ola alcanza aproximadamente una cuarta parte de la isla. Los jugadores que se encuentren en la zona afectada pierden una vida.
+- Serpiente gigante: una criatura que puede engullir a un jugador y provocarle la pérdida de una vida.
+
+Los tres peligros tendrán la misma probabilidad de aparecer. Podrán repetirse durante la partida.
+
+**Intervalos entre fenómenos**
+
+El tiempo de espera entre peligros será aleatorio y se reducirá progresivamente conforme avance la partida.
+
+Como referencia inicial, las primeras horquillas serán:
+- Primera aparición: entre 10 y 15 segundos.
+- Segunda aparición: entre 8 y 13 segundos.
+- Tercera aparición: entre 6 y 11 segundos.
+
+Las horquillas seguirán reduciéndose progresivamente para aumentar la dificultad y la tensión de la partida.
+
+**Avisos previos**
+
+Cada peligro tendrá un aviso visual específico:
+- Terremoto: la cámara o la pantalla temblará para advertir de la llegada del fenómeno.
+- Tsunami: el agua de la costa afectada se retirará temporalmente, dejando parte de la playa al descubierto antes de que llegue la ola.
+- Serpiente gigante: aparecerá brevemente una sombra en el punto donde la criatura va a aparecer y atacar.
+
+También están previstos otros peligros para futuras ampliaciones:
+
 - Tornado: se desplaza por el escenario y puede arrastrar a los jugadores que alcanza.
-- Tormenta y círculo de fuego: durante una tormenta aparece temporalmente una zona circular de fuego. Los jugadores atrapados en ella mueren.
-- Serpiente gigante: una criatura que puede engullir a un jugador entero.
+- Tormenta y círculo de fuego: durante una tormenta aparece temporalmente una zona circular de fuego que pone en peligro a los jugadores atrapados en ella.
 
-El funcionamiento concreto, los avisos, la duración y los efectos de cada peligro se definirán durante el desarrollo.
-El sistema general de vidas se mantiene: cada jugador comienza con tres vidas y los peligros pueden provocar su pérdida.
+Las trampas colocadas por otros jugadores constituyen un peligro diferente, ya que no cuentan necesariamente con avisos previos (las trampas no existen en la primera versión jugable).
+
+El funcionamiento concreto, los avisos, la duración y los efectos de los peligros podrán ajustarse durante el desarrollo y las pruebas del juego.
+
+**Sistema de vidas**
+
+Cada jugador comienza con tres vidas. Los peligros y las trampas pueden provocar la pérdida de una vida, pero ninguno eliminará directamente a un jugador. Cuando pierde una vida, el personaje reproduce su animación de muerte y, si todavía le quedan vidas, reaparece en el punto inicial de la partida.
+Cuando pierde sus tres vidas, queda eliminado definitivamente.
 
 ### 3.6. Condiciones de victoria y derrota
 Gana el último jugador que conserve al menos una vida. Los demás jugadores quedan eliminados cuando agotan sus vidas.

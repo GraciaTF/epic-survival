@@ -5,23 +5,29 @@ import type {
   Participante,
   TipoParticipante,
 } from '../reglas/partida';
+import { crearVistaInventarioPrivado } from './inventarioPrivado';
+
+export { ETIQUETAS_PROTECTOR } from './inventarioPrivado';
 
 /*
- * Marcador de vidas (HUD) de Epic Survival: Paso 6.
+ * Marcador de vidas e inventario (HUD) de Epic Survival.
  *
- * El módulo separa dos responsabilidades:
+ * El módulo separa dos responsabilidades y dos niveles de privacidad:
  *
- * - `crearVistaHud` es LÓGICA PURA: transforma el `EstadoPartida` real
- *   (participantes, vidas y eliminados) en la vista que debe mostrar el
- *   marcador. No toca el DOM ni mantiene contadores propios: cada vez
- *   que se llama parte del estado de las reglas, de modo que no hay
- *   vidas duplicadas ni inventadas. Se puede probar en Node.
- * - `crearHud` es la capa DOM: crea el marcador HTML superpuesto al
- *   lienzo de Three.js y lo repinta cuando cambia el estado recibido.
- *   El marcador entero tiene `pointer-events: none` (estilos en
- *   src/style.css), así que no intercepta ratón, teclado ni táctil.
+ * - `crearVistaHud` es LÓGICA PURA del marcador PÚBLICO de vidas:
+ *   transforma el `EstadoPartida` real en las tarjetas de todos los
+ *   participantes (humanos y CPU, incluidos los eliminados). No incluye
+ *   inventarios ni protectores: el HUD público nunca revela qué objetos
+ *   llevan los demás jugadores o bots.
+ * - `crearVistaInventarioPrivado` (src/ui/inventarioPrivado.ts) es la
+ *   lógica pura del inventario PRIVADO: muestra exclusivamente los
+ *   objetos del jugador local (`idJugador`).
+ * - `crearHud` es la capa DOM: monta el marcador HTML superpuesto al
+ *   lienzo de Three.js y repinta las tarjetas públicas junto con la
+ *   sección de inventario privado del jugador local. Todo el marcador
+ *   tiene `pointer-events: none` (estilos en src/style.css).
  *
- * Presentación:
+ * Presentación pública:
  * - Muestra a TODOS los participantes en el orden del estado, tanto
  *   jugadores como CPU, incluidos los eliminados.
  * - Cada tarjeta tiene tres corazones (CONFIG.reglas.vidasIniciales):
@@ -32,6 +38,11 @@ import type {
  * - Un participante eliminado recibe `hud-participante--eliminado` y
  *   una banda "Eliminado"; sus corazones quedan vacíos si sus vidas son
  *   0. No se presentan pantallas de victoria ni de derrota.
+ *
+ * Presentación privada:
+ * - Debajo de las tarjetas hay un pequeño marcador con los objetos del
+ *   jugador local y nada más. Si no lleva ninguno muestra "Sin objetos".
+ *   Al consumirse el casco o perderse un objeto desaparece de esa lista.
  */
 
 /** Opciones del modelo de vista del HUD. */
@@ -49,7 +60,7 @@ export interface OpcionesVistaHud {
 /** Etiqueta visual del rol de un participante en el marcador. */
 export type RolHud = 'TÚ' | 'CPU' | 'JUGADOR';
 
-/** Datos ya preparados para pintar la tarjeta de un participante. */
+/** Datos públicos ya preparados para pintar la tarjeta de un participante. */
 export interface ParticipanteHud {
   /** Identificador real del participante en la partida. */
   readonly id: IdParticipante;
@@ -73,7 +84,7 @@ export interface ParticipanteHud {
   readonly descripcion: string;
 }
 
-/** Modelo de vista completo del marcador. */
+/** Modelo de vista completo del marcador público de vidas. */
 export interface VistaHud {
   /** Todos los participantes, en el mismo orden que el estado. */
   readonly participantes: readonly ParticipanteHud[];
@@ -109,11 +120,9 @@ function nombreRespaldo(
 }
 
 /**
- * Construye la vista del HUD a partir del estado real de la partida.
- *
- * Es una función pura: no modifica `estado` y no guarda estado propio.
- * No filtra participantes (también aparecen los eliminados) y obtiene
- * vidas y eliminación directamente de `estado.participantes`.
+ * Construye la vista pública del HUD a partir del estado real de la
+ * partida. Es una función pura: no modifica `estado`, no guarda estado
+ * propio y no incluye inventarios ni protectores de ningún participante.
  *
  * @param estado Estado actual de las reglas de la partida.
  * @param opciones Identificador del jugador controlado y nombres opcionales.
@@ -144,6 +153,7 @@ export function crearVistaHud(estado: EstadoPartida, opciones: OpcionesVistaHud)
     const estadoVida = participante.eliminado
       ? 'eliminado'
       : `${participante.vidas} de ${totalVidas} vidas`;
+    const descripcion = `${nombre} (${rol}): ${estadoVida}`;
 
     return {
       id: participante.id,
@@ -155,7 +165,7 @@ export function crearVistaHud(estado: EstadoPartida, opciones: OpcionesVistaHud)
       totalVidas,
       eliminado: participante.eliminado,
       corazones,
-      descripcion: `${nombre} (${rol}): ${estadoVida}`,
+      descripcion,
     };
   });
 
@@ -184,7 +194,7 @@ function crearCorazon(lleno: boolean, documento: Document): SVGSVGElement {
   return corazon;
 }
 
-/** Crea la tarjeta HTML de un participante. */
+/** Crea la tarjeta HTML pública de un participante (sin inventario). */
 function crearTarjeta(participante: ParticipanteHud, documento: Document): HTMLLIElement {
   const tarjeta = documento.createElement('li');
   tarjeta.className = 'hud-participante';
@@ -229,8 +239,26 @@ function crearTarjeta(participante: ParticipanteHud, documento: Document): HTMLL
   return tarjeta;
 }
 
+/** Crea un elemento de la lista privada para un objeto del jugador local. */
+function crearElementoInventario(
+  protector: string,
+  etiqueta: string,
+  documento: Document,
+): HTMLLIElement {
+  const elemento = documento.createElement('li');
+  elemento.className = 'hud-inventario__objeto';
+  elemento.dataset['objeto'] = protector;
+
+  const insignia = documento.createElement('span');
+  insignia.className = `hud-objeto hud-objeto--${protector}`;
+  insignia.textContent = etiqueta;
+  elemento.appendChild(insignia);
+  return elemento;
+}
+
 /**
- * Crea y monta el marcador HTML de vidas sobre el lienzo del juego.
+ * Crea y monta el marcador HTML de vidas públicas e inventario privado
+ * sobre el lienzo del juego.
  *
  * El elemento se añade al contenedor indicado (o a `document.body`) y
  * se actualiza únicamente cuando cambia la referencia del estado de
@@ -244,7 +272,7 @@ export function crearHud(opciones: OpcionesHud): Hud {
   const documento = opciones.contenedor?.ownerDocument ?? document;
   const raiz = documento.createElement('aside');
   raiz.className = 'hud';
-  raiz.setAttribute('aria-label', 'Marcador de vidas');
+  raiz.setAttribute('aria-label', 'Marcador de vidas e inventario privado');
 
   const titulo = documento.createElement('h2');
   titulo.className = 'hud__titulo';
@@ -254,7 +282,21 @@ export function crearHud(opciones: OpcionesHud): Hud {
   lista.className = 'hud__lista';
   lista.setAttribute('aria-label', 'Participantes');
 
-  raiz.append(titulo, lista);
+  // Marcador privado: solo se construye desde el modelo del jugador local.
+  const tablero = documento.createElement('section');
+  tablero.className = 'hud-inventario hud-inventario--privado';
+  tablero.dataset['inventarioPrivado'] = 'true';
+
+  const tituloInventario = documento.createElement('h3');
+  tituloInventario.className = 'hud-inventario__titulo';
+  tituloInventario.textContent = 'Tu inventario';
+
+  const listaInventario = documento.createElement('ul');
+  listaInventario.className = 'hud-inventario__lista';
+  listaInventario.setAttribute('aria-label', 'Objetos del jugador local');
+
+  tablero.append(tituloInventario, listaInventario);
+  raiz.append(titulo, lista, tablero);
   (opciones.contenedor ?? documento.body).appendChild(raiz);
 
   let ultimoEstado: EstadoPartida | null = null;
@@ -267,9 +309,30 @@ export function crearHud(opciones: OpcionesHud): Hud {
       }
       ultimoEstado = estado;
       const vista = crearVistaHud(estado, opciones);
+      const inventario = crearVistaInventarioPrivado(estado, opciones);
+
       lista.replaceChildren(
         ...vista.participantes.map((participante) => crearTarjeta(participante, documento)),
       );
+
+      tablero.dataset['jugador'] = inventario.idJugador;
+      tablero.setAttribute('aria-label', `Inventario privado de ${inventario.nombre}`);
+      tituloInventario.textContent = `Inventario de ${inventario.nombre}`;
+      if (inventario.vacio) {
+        const vacio = documento.createElement('li');
+        vacio.className = 'hud-inventario__vacio';
+        vacio.textContent = 'Sin objetos';
+        listaInventario.replaceChildren(vacio);
+      } else {
+        const elementos: HTMLLIElement[] = [];
+        for (const [indice, protector] of inventario.objetos.entries()) {
+          const etiqueta = inventario.etiquetas[indice];
+          if (etiqueta !== undefined) {
+            elementos.push(crearElementoInventario(protector, etiqueta, documento));
+          }
+        }
+        listaInventario.replaceChildren(...elementos);
+      }
     },
     destruir(): void {
       raiz.remove();

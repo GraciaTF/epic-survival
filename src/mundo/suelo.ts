@@ -12,9 +12,9 @@ import type { Escenario, TipoElemento } from './escenario';
  *   triángulos); la primera intersección desde arriba es la
  *   superficie visible. En el origen el suelo está a 0,768 m y a
  *   pocos metros varía (pendientes de 4°-9°).
- * - PUENTES: las 5 piezas tipo 'puente' (3 tramos + 2 apoyos, 240
- *   triángulos), con las reglas de sondas y umbral explicadas más
- *   abajo.
+ * - PUENTES: las 7 piezas tipo 'puente' (3 tramos + 2 apoyos + 2
+ *   rampas, 348 triángulos), con las reglas de sondas y umbral
+ *   explicadas más abajo.
  *
  * El AGUA queda fuera de las dos: el personaje vadea el río apoyado
  * en su lecho, no sobre la superficie. Las colisiones ya las resuelve
@@ -23,40 +23,41 @@ import type { Escenario, TipoElemento } from './escenario';
  *
  * --- Por qué 9 sondas en el puente ---
  *
- * La cubierta es plana a 2,23 m, pero su malla tiene dos
- * particularidades que UN SOLO rayo no resuelve (medido en el GLB):
+ * La cubierta es plana a 2,23 m y lleva un piso continuo 3 cm por
+ * debajo (2,20 m) que cierra los huecos entre tablones; las rampas
+ * bajan desde el borde de la cubierta hasta el terreno real (pendientes
+ * máximas de ~10° y ~14°). Aun así quedan dos cosas que un solo rayo
+ * no resuelve (medido en el GLB):
  *
- * - Huecos entre tablones: bandas de 0,19 m cada ~1,05 m que
- *   atraviesan la cubierta; un rayo central caería al río en ~1 de
- *   cada 6 puntos y el personaje se hundiría al cruzar.
- * - Barandillas: en los bordes (±1,14 m) el primer golpe es su
- *   cima, 0,70 m por encima del tablón.
+ * - Barandillas: en los bordes (±1,14 m) el primer golpe es su cima,
+ *   0,70 m por encima del tablero.
+ * - Juntas y rampas: sobre el piso continuo el golpe es 2,20 m (3 cm
+ *   bajo los tablones) y en las rampas la altura varía con el avance;
+ *   una sola sonda podría caer en una barandilla o en el borde de una
+ *   junta.
  *
  * Por eso la consulta del puente lanza 9 SONDAS (centro + 4 axiales
  * + 4 diagonales, a 0,25 m) y se queda con el MENOR golpe:
  *
- * - La separación axial mínima entre sondas es 0,354 m > hueco de
- *   0,19 m con cualquier orientación del puente ⇒ siempre hay una
- *   sonda sobre un tablón (los apoyos rematan a la altura de la
- *   cubierta, así que también sirven).
- * - El mínimo descarta las barandillas (2,93) cuando otra sonda
- *   toca el tablón (2,23): la altura transitable es SIEMPRE la de
- *   la cubierta, también en extremos, apoyos y bordes.
+ * - El mínimo descarta las barandillas (2,93) cuando otra sonda toca
+ *   la superficie de paso (2,20–2,23 en cubierta, rampa inclinada en
+ *   los accesos): la altura transitable es SIEMPRE la de paso, también
+ *   en extremos, apoyos, juntas y bordes.
  *
  * --- Umbral de subida ---
  *
- * El tablero solo se pisa si su altura no supera `yActual + 0,75 m`.
- * Medido en el escenario: los escalones reales desde las orillas son
- * 0,36 y 0,46 m (se sube) y el lecho del río está 2,55 m por
- * debajo (no se sube: se vadea por debajo). Con la cubierta
- * accesible se elige la mayor altura entre terreno y puente; sin
- * ella manda solo el terreno.
+ * La superficie del puente solo se pisa si su altura no supera
+ * `yActual + 0,75 m`. Las rampas de acceso ya conectan las orillas con
+ * la cubierta sin escalón; el umbral sigue evitando que desde el lecho
+ * del río (2,55 m por debajo) se pise la cubierta (2,23 m). Con la
+ * superficie accesible se elige la mayor altura entre terreno y puente;
+ * sin ella manda solo el terreno.
  *
  * --- Detalles de implementación ---
  *
  * - Raycaster y vectores reutilizables: la consulta corre en cada
  *   paso de lógica (1/60 s); three solo asigna sus propios arreglos
- *   de intersección (minúsculos). Las sondas del puente barren 240
+ *   de intersección (minúsculos). Las sondas del puente barren 348
  *   triángulos con descarte previo de caja: despreciable.
  * - `updateMatrixWorld(true)` UNA vez al crear la consulta: la
  *   primera consulta puede llegar antes del primer render, y
@@ -73,9 +74,9 @@ import type { Escenario, TipoElemento } from './escenario';
 
 /**
  * Desplazamientos (dx, dz) de las 9 sondas del puente: centro, 4
- * axiales y 4 diagonales, a 0,25 m. La separación entre la pareja
- * axial en X y la en Z es ≥ 0,354 m en cualquier orientación, mayor
- * que el hueco de 0,19 m entre tablones.
+ * axiales y 4 diagonales, a 0,25 m. La distribución cubre el ancho
+ * útil y permite descartar las barandillas laterales al quedarse con
+ * el menor golpe.
  */
 export const SONDAS_PUENTE: readonly (readonly [number, number])[] = [
   [0, 0],
@@ -150,7 +151,7 @@ export function crearConsultaSuelo(escenario: Escenario): ConsultaSuelo {
     return golpe === undefined ? null : golpe.point.y;
   };
 
-  /** Cubierta bajo (x, z): el MENOR golpe de las 9 sondas, o `null`. */
+  /** Superficie del puente bajo (x, z): el MENOR golpe de las 9 sondas, o `null`. */
   const alturaPuente = (x: number, z: number): number | null => {
     let menor: number | null = null;
     for (const [dx, dz] of SONDAS_PUENTE) {
@@ -165,8 +166,8 @@ export function crearConsultaSuelo(escenario: Escenario): ConsultaSuelo {
   return (x: number, z: number, yActual: number): number | null => {
     const yTerreno = alturaEn(mallasTerreno, x, z);
     const yPuente = alturaPuente(x, z);
-    // Sin tablero debajo, o por encima del umbral (p. ej. desde el
-    // lecho del río): solo manda el terreno.
+    // Sin superficie de puente debajo, o por encima del umbral (p. ej.
+    // desde el lecho del río): solo manda el terreno.
     if (yPuente === null || yPuente > yActual + CONFIG.suelo.umbralSubida) {
       return yTerreno;
     }

@@ -250,3 +250,28 @@ describe('Integración detector de río + reglas de partida', () => {
     });
   });
 });
+
+describe('DetectorRio: reinicio para una partida nueva', () => {
+  it('olvida el estado dentro/fuera y vuelve a emitir en la primera entrada', () => {
+    const detector = new DetectorRio(alturaRioSintetica);
+    const dentro = { x: 0, y: 0.3, z: 0 };
+    const fuera = { x: 0, y: 0.8, z: 0 };
+
+    expect(detector.actualizar('a', dentro)).toBe(true);
+    expect(detector.actualizar('b', dentro)).toBe(true);
+    expect(detector.estaDentro('a')).toBe(true);
+    expect(detector.estaDentro('b')).toBe(true);
+
+    detector.reiniciar();
+
+    expect(detector.estaDentro('a')).toBe(false);
+    expect(detector.estaDentro('b')).toBe(false);
+    // Como si estuviera fuera por primera vez: entrar vuelve a generar suceso.
+    expect(detector.actualizar('a', dentro)).toBe(true);
+    expect(detector.estaDentro('a')).toBe(true);
+    // Salir en el estado reiniciado no dispara nada.
+    detector.reiniciar();
+    expect(detector.actualizar('a', fuera)).toBe(false);
+    expect(detector.estaDentro('a')).toBe(false);
+  });
+});

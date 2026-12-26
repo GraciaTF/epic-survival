@@ -77,6 +77,26 @@ NUM_TRAMOS_PUENTE = 3
 NUM_TABLONES_TRAMO = 4
 GROSOR_BARANDILLA = 0.12
 ALTURA_BARANDILLA = 0.7
+# --- Rampas de acceso al puente ---
+# Cada extremo de la cubierta (cota fija) baja hasta el terreno real con
+# una rampa de madera de pendiente suave. El borde exterior queda
+# enterrado unos centímetros para que la transición terreno-rampa no
+# tenga escalón. El piso continuo bajo los tablones deja una ranura de
+# 3 cm (se ve como junta entre tablones y evita huecos pasantes).
+LARGO_RAMPA = 2.4               # longitud horizontal de cada rampa, en m
+REBAJE_SUELO_PUENTE = 0.03      # el piso continuo queda 3 cm bajo la cara de los tablones
+ENTIERRO_RAMPA = 0.04           # cota del borde exterior de la rampa bajo el terreno, en m
+HUNDIMIENTO_BASE_RAMPA = 0.25   # la base de la rampa se hunde en el terreno, en m
+
+# --- Despeje de vegetación en el corredor del puente ---
+# Radio horizontal máximo de cada elemento desde su punto de origen. La
+# vegetación se sigue sorteando con el mismo azar, pero los elementos
+# que caen en el corredor del puente (cubierta + rampas) no se añaden
+# para que no atraviesen la madera: así el resto del escenario no cambia.
+DESPEJE_ARBOL_PUENTE = 2.8      # raíces de los árboles (hasta ~2,7 m)
+DESPEJE_HELECHO_PUENTE = 1.5    # frondas de los helechos (hasta ~1,33 m)
+DESPEJE_ARBUSTO_PUENTE = 1.1    # radio de la bola del arbusto (hasta ~1,05 m)
+DESPEJE_MALEZA_PUENTE = 0.55    # briznas de la maleza (hasta ~0,51 m)
 
 # --- Caminos y claros ---
 ANCHO_CAMINO = 2.6
@@ -677,23 +697,210 @@ def _caja_orientada(
     crear_prisma(bm, base, alto, material)
 
 
+def _punto_marco(
+    origen: tuple[float, float],
+    eje: tuple[float, float],
+    avance: float,
+    lateral: float,
+) -> tuple[float, float]:
+    """Punto (x, y) del marco del puente: avance sobre el eje y desvío lateral."""
+    ex, ey = eje
+    return (
+        origen[0] + ex * avance - ey * lateral,
+        origen[1] + ey * avance + ex * lateral,
+    )
+
+
+def _s_union_rampa() -> float:
+    """Avance del borde exterior de la cubierta donde empalma la rampa."""
+    largo_total = 2.0 * (ANCHO_RIO * 1.6 + DESBORDE_PUENTE)
+    separacion_tablon = largo_total / NUM_TRAMOS_PUENTE / NUM_TABLONES_TRAMO
+    largo_tablon = separacion_tablon * 0.82
+    return largo_total / 2.0 - (separacion_tablon - largo_tablon) / 2.0
+
+
+def en_corredor_puente(x: float, y: float, margen: float) -> bool:
+    """Indica si (x, y) cae en el corredor del puente con el margen dado.
+
+    El corredor cubre cubierta y rampas: |lat| <= semiancho + margen y
+    |avance| <= extremo exterior + margen. Se usa para no sembrar
+    vegetación que atraviese la madera.
+    """
+    (origen_x, origen_y), eje, _ = datos_puente()
+    ex, ey = eje
+    dx, dy = x - origen_x, y - origen_y
+    avance = dx * ex + dy * ey
+    lateral = -dx * ey + dy * ex
+    extremo = _s_union_rampa() + LARGO_RAMPA
+    return (
+        abs(avance) <= extremo + margen
+        and abs(lateral) <= ANCHO_PUENTE / 2.0 + margen
+    )
+
+
+def _cota_exterior_rampa(
+    origen: tuple[float, float],
+    eje: tuple[float, float],
+    lado: float,
+    s_exterior: float,
+) -> float:
+    """Cota del borde exterior de una rampa, adaptada al terreno real.
+
+    Se toma el terreno más bajo del borde exterior (varios puntos a lo
+    ancho e inmediatamente por fuera) y se entierra la rampa
+    `ENTIERRO_RAMPA`: así el terreno siempre cubre el canto exterior y
+    la rampa emerge de forma continua al subir hacia la cubierta.
+    """
+    alturas: list[float] = []
+    for desvio in (0.0, 0.15):
+        avance = s_exterior + lado * desvio
+        for fraccion in (-0.5, -0.25, 0.0, 0.25, 0.5):
+            x, y = _punto_marco(origen, eje, avance, fraccion * ANCHO_PUENTE)
+            alturas.append(altura_terreno(x, y))
+    return min(alturas) - ENTIERRO_RAMPA
+
+
+def _base_rampa(
+    origen: tuple[float, float],
+    eje: tuple[float, float],
+    s_union: float,
+    s_exterior: float,
+) -> float:
+    """Cota de la base de la rampa, por debajo de todo su terreno."""
+    alturas: list[float] = []
+    for indice in range(9):
+        avance = s_union + (s_exterior - s_union) * indice / 8.0
+        for lateral in (-ANCHO_PUENTE / 2.0, 0.0, ANCHO_PUENTE / 2.0):
+            x, y = _punto_marco(origen, eje, avance, lateral)
+            alturas.append(altura_terreno(x, y))
+    return min(alturas) - HUNDIMIENTO_BASE_RAMPA
+
+
+def _prisma_rampa(
+    bm: bmesh.types.BMesh,
+    origen: tuple[float, float],
+    eje: tuple[float, float],
+    s_union: float,
+    s_exterior: float,
+    z_union: float,
+    z_exterior: float,
+    z_base: float,
+    material: int = 0,
+) -> None:
+    """Cuña maciza de la rampa: base plana y cara superior inclinada."""
+    semiancho = ANCHO_PUENTE / 2.0
+
+    def vertice(avance: float, lateral: float, z: float) -> bmesh.types.BMVert:
+        x, y = _punto_marco(origen, eje, avance, lateral)
+        return bm.verts.new((x, y, z))
+
+    b_izq_union = vertice(s_union, -semiancho, z_base)
+    b_izq_ext = vertice(s_exterior, -semiancho, z_base)
+    b_der_ext = vertice(s_exterior, semiancho, z_base)
+    b_der_union = vertice(s_union, semiancho, z_base)
+    t_izq_union = vertice(s_union, -semiancho, z_union)
+    t_izq_ext = vertice(s_exterior, -semiancho, z_exterior)
+    t_der_ext = vertice(s_exterior, semiancho, z_exterior)
+    t_der_union = vertice(s_union, semiancho, z_union)
+    caras = [
+        bm.faces.new((b_izq_union, b_izq_ext, b_der_ext, b_der_union)),
+        bm.faces.new((t_izq_union, t_izq_ext, t_der_ext, t_der_union)),
+        bm.faces.new((b_izq_union, b_izq_ext, t_izq_ext, t_izq_union)),
+        bm.faces.new((b_der_ext, b_der_union, t_der_union, t_der_ext)),
+        bm.faces.new((b_izq_union, b_der_union, t_der_union, t_izq_union)),
+        bm.faces.new((b_izq_ext, b_der_ext, t_der_ext, t_izq_ext)),
+    ]
+    for cara in caras:
+        cara.material_index = material
+    bmesh.ops.recalc_face_normals(bm, faces=caras)
+
+
+def _barandilla_rampa(
+    bm: bmesh.types.BMesh,
+    origen: tuple[float, float],
+    eje: tuple[float, float],
+    s_union: float,
+    s_exterior: float,
+    z_union: float,
+    z_exterior: float,
+    lado: float,
+    material: int = 0,
+) -> None:
+    """Barandilla maciza que sigue la pendiente de la rampa.
+
+    Mismo grosor, altura y desvío lateral que las barandillas de la
+    cubierta, de modo que en la unión ambas quedan a ras.
+    """
+    centro = lado * (ANCHO_PUENTE / 2.0 - GROSOR_BARANDILLA / 2.0)
+    lat_izq = centro - GROSOR_BARANDILLA / 2.0
+    lat_der = centro + GROSOR_BARANDILLA / 2.0
+
+    def vertice(avance: float, lateral: float, z: float) -> bmesh.types.BMVert:
+        x, y = _punto_marco(origen, eje, avance, lateral)
+        return bm.verts.new((x, y, z))
+
+    b_izq_union = vertice(s_union, lat_izq, z_union)
+    b_der_union = vertice(s_union, lat_der, z_union)
+    b_izq_ext = vertice(s_exterior, lat_izq, z_exterior)
+    b_der_ext = vertice(s_exterior, lat_der, z_exterior)
+    t_izq_union = vertice(s_union, lat_izq, z_union + ALTURA_BARANDILLA)
+    t_der_union = vertice(s_union, lat_der, z_union + ALTURA_BARANDILLA)
+    t_izq_ext = vertice(s_exterior, lat_izq, z_exterior + ALTURA_BARANDILLA)
+    t_der_ext = vertice(s_exterior, lat_der, z_exterior + ALTURA_BARANDILLA)
+    caras = [
+        bm.faces.new((b_izq_union, b_der_union, b_der_ext, b_izq_ext)),
+        bm.faces.new((t_izq_union, t_der_union, t_der_ext, t_izq_ext)),
+        bm.faces.new((b_izq_union, b_izq_ext, t_izq_ext, t_izq_union)),
+        bm.faces.new((b_der_ext, b_der_union, t_der_union, t_der_ext)),
+        bm.faces.new((b_izq_union, b_der_union, t_der_union, t_izq_union)),
+        bm.faces.new((b_izq_ext, b_der_ext, t_der_ext, t_izq_ext)),
+    ]
+    for cara in caras:
+        cara.material_index = material
+    bmesh.ops.recalc_face_normals(bm, faces=caras)
+
+
 def construir_puente(coleccion: bpy.types.Collection) -> list[bpy.types.Object]:
-    """Puente en tres tramos independientes más dos apoyos.
+    """Puente en tres tramos, dos apoyos y dos rampas de acceso.
 
     Las piezas no se unen entre sí para poder romperlas por separado en
-    un paso futuro.
+    un paso futuro. Cada tramo lleva un piso continuo bajo los tablones
+    (3 cm por debajo de su cara superior) para que no haya huecos
+    pasantes. En ambos extremos hay una rampa de madera con barandillas
+    que baja desde la cubierta hasta el terreno real.
     """
     (x, y), eje, (h0, h1) = datos_puente()
+    origen = (x, y)
     largo_total = 2.0 * (ANCHO_RIO * 1.6 + DESBORDE_PUENTE)
     altura_cubierta = max(h0, h1) + 0.20
+    cota_tablero = altura_cubierta + GROSOR_TABLON
 
     objetos: list[bpy.types.Object] = []
 
     # --- Cubierta: tres tramos con tablones y barandillas ---
     largo_tramo = largo_total / NUM_TRAMOS_PUENTE
+    separacion_tablon = largo_tramo / NUM_TABLONES_TRAMO
+    largo_tablon = separacion_tablon * 0.82
+    # Borde exterior del último tablón: ahí empalma la rampa a ras.
+    s_union_rampa = _s_union_rampa()
     for indice_tramo in range(NUM_TRAMOS_PUENTE):
         bm = bmesh.new()
         centro_tramo = -largo_total / 2.0 + (indice_tramo + 0.5) * largo_tramo
+        # Piso continuo del tramo: cierra los huecos entre tablones y
+        # une los tramos entre sí a 3 cm bajo la cara superior.
+        _caja_orientada(
+            bm,
+            (
+                x + eje[0] * centro_tramo,
+                y + eje[1] * centro_tramo,
+                altura_cubierta,
+            ),
+            eje,
+            largo_tramo,
+            ANCHO_PUENTE,
+            GROSOR_TABLON - REBAJE_SUELO_PUENTE,
+            0,
+        )
         for tablon in range(NUM_TABLONES_TRAMO):
             fraccion = (tablon + 0.5) / NUM_TABLONES_TRAMO
             posicion = centro_tramo - largo_tramo / 2.0 + fraccion * largo_tramo
@@ -701,7 +908,7 @@ def construir_puente(coleccion: bpy.types.Collection) -> list[bpy.types.Object]:
                 bm,
                 (x + eje[0] * posicion, y + eje[1] * posicion, altura_cubierta),
                 eje,
-                largo_tramo / NUM_TABLONES_TRAMO * 0.82,
+                largo_tablon,
                 ANCHO_PUENTE,
                 GROSOR_TABLON,
                 0,
@@ -715,7 +922,7 @@ def construir_puente(coleccion: bpy.types.Collection) -> list[bpy.types.Object]:
                 (
                     x + eje[0] * centro_tramo + px * desvio,
                     y + eje[1] * centro_tramo + py * desvio,
-                    altura_cubierta + GROSOR_TABLON,
+                    cota_tablero,
                 ),
                 eje,
                 largo_tramo * 0.96,
@@ -745,6 +952,38 @@ def construir_puente(coleccion: bpy.types.Collection) -> list[bpy.types.Object]:
         )
         objetos.append(
             nuevo_objeto(f"puente_apoyo_{indice:02d}", bm, ["madera"], coleccion)
+        )
+
+    # --- Rampas de acceso en ambos extremos ---
+    for indice, lado in enumerate((-1.0, 1.0), start=1):
+        s_union = lado * s_union_rampa
+        s_exterior = lado * (s_union_rampa + LARGO_RAMPA)
+        z_exterior = _cota_exterior_rampa(origen, eje, lado, s_exterior)
+        z_base = _base_rampa(origen, eje, s_union, s_exterior)
+        bm = bmesh.new()
+        _prisma_rampa(
+            bm,
+            origen,
+            eje,
+            s_union,
+            s_exterior,
+            cota_tablero,
+            z_exterior,
+            z_base,
+        )
+        for lado_lateral in (-1.0, 1.0):
+            _barandilla_rampa(
+                bm,
+                origen,
+                eje,
+                s_union,
+                s_exterior,
+                cota_tablero,
+                z_exterior,
+                lado_lateral,
+            )
+        objetos.append(
+            nuevo_objeto(f"puente_rampa_{indice:02d}", bm, ["madera"], coleccion)
         )
 
     return objetos
@@ -1101,10 +1340,19 @@ def ensamblar(rng: random.Random) -> dict[str, object]:
         margen_puente=6.0,
     )
     bm_arboles = bmesh.new()
+    arboles_construidos = 0
     for indice, (x, y) in enumerate(puntos_arboles):
         escala = rng.uniform(0.8, 1.35)
         indice_hoja = 1 + (indice % 3)  # hoja_1, hoja_2 y hoja_3
+        if en_corredor_puente(x, y, DESPEJE_ARBOL_PUENTE):
+            # Se construye en un bmesh de descarte para consumir el mismo
+            # azar y no desplazar la vegetación del resto de la isla.
+            descarte = bmesh.new()
+            construir_arbol(descarte, x, y, escala, rng, indice_hoja)
+            descarte.free()
+            continue
         construir_arbol(bm_arboles, x, y, escala, rng, indice_hoja)
+        arboles_construidos += 1
     nuevo_objeto(
         "arboles_decorativos",
         bm_arboles,
@@ -1144,7 +1392,13 @@ def ensamblar(rng: random.Random) -> dict[str, object]:
         respetar_claros=True,
         separacion=0.8,
     ):
-        construir_helecho(bm_helechos, x, y, rng.uniform(0.7, 1.3), rng)
+        escala = rng.uniform(0.7, 1.3)
+        if en_corredor_puente(x, y, DESPEJE_HELECHO_PUENTE):
+            descarte = bmesh.new()
+            construir_helecho(descarte, x, y, escala, rng)
+            descarte.free()
+            continue
+        construir_helecho(bm_helechos, x, y, escala, rng)
     nuevo_objeto("helechos_decorativos", bm_helechos, ["helecho"], vegetacion)
 
     bm_arbustos = bmesh.new()
@@ -1157,7 +1411,13 @@ def ensamblar(rng: random.Random) -> dict[str, object]:
         respetar_claros=True,
         separacion=1.4,
     ):
-        construir_arbusto(bm_arbustos, x, y, rng.uniform(0.6, 1.4), rng)
+        escala = rng.uniform(0.6, 1.4)
+        if en_corredor_puente(x, y, DESPEJE_ARBUSTO_PUENTE):
+            descarte = bmesh.new()
+            construir_arbusto(descarte, x, y, escala, rng)
+            descarte.free()
+            continue
+        construir_arbusto(bm_arbustos, x, y, escala, rng)
     nuevo_objeto("arbustos_decorativos", bm_arbustos, ["arbusto"], vegetacion)
 
     # --- Maleza: también en los claros y junto a los caminos ---
@@ -1171,7 +1431,13 @@ def ensamblar(rng: random.Random) -> dict[str, object]:
         respetar_claros=False,
         separacion=0.35,
     ):
-        construir_maleza(bm_maleza, x, y, rng.uniform(0.7, 1.4), rng)
+        escala = rng.uniform(0.7, 1.4)
+        if en_corredor_puente(x, y, DESPEJE_MALEZA_PUENTE):
+            descarte = bmesh.new()
+            construir_maleza(descarte, x, y, escala, rng)
+            descarte.free()
+            continue
+        construir_maleza(bm_maleza, x, y, escala, rng)
     nuevo_objeto("maleza_decorativa", bm_maleza, ["maleza"], vegetacion)
 
     # --- Raíces y troncos decorativos ---
@@ -1233,7 +1499,7 @@ def ensamblar(rng: random.Random) -> dict[str, object]:
         nuevo_objeto(f"roca_obstaculo_{indice:02d}", bm, ["roca"], rocas)
 
     return {
-        "arboles": len(puntos_arboles),
+        "arboles": arboles_construidos,
         "arboles_caibles": len(puntos_caibles),
         "rocas_obstaculo": len(puntos_obstaculo),
     }

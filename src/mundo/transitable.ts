@@ -12,10 +12,11 @@ import { SONDAS_PUENTE } from './suelo';
  *
  * - TERRENO: altura de su superficie en (x, z). Fuera de su malla no hay
  *   terreno (null).
- * - PUENTE: altura de la cubierta con las MISMAS 9 sondas que usa
- *   `suelo.ts` (centro + 4 axiales + 4 diagonales a 0,25 m, tomando el
- *   menor de los primeros golpes desde arriba): así se salvan los huecos
- *   entre tablones y se descartan las barandillas más altas.
+ * - PUENTE: altura de la superficie de paso (cubierta y rampas) con las
+ *   MISMAS 9 sondas que usa `suelo.ts` (centro + 4 axiales + 4
+ *   diagonales a 0,25 m, tomando el menor de los primeros golpes desde
+ *   arriba): así se descartan las barandillas más altas y los accesos en
+ *   rampa se reconocen igual que la cubierta.
  * - AGUA: altura de la lámina de agua en (x, z), tomando la mayor entre
  *   el mar (tipo `agua`, malla `agua_mar`, plano de Y≈0) y el río (tipo
  *   `rio`, malla `agua_rio`, cinta de Y≈0,10–0,62). Los bots evitan
@@ -30,8 +31,8 @@ import { SONDAS_PUENTE } from './suelo';
  *   del mar) NO son transitables;
  * - la tierra de las orillas y del interior sí lo es, hasta el mismo
  *   borde de la costa;
- * - la cubierta del puente sobre el río sí es transitable, mientras que
- *   cualquier punto del cauce fuera del puente no lo es.
+ * - la cubierta y las rampas del puente sí son transitables, mientras
+ *   que cualquier punto del cauce fuera del puente no lo es.
  *
  * --- Índice espacial ---
  * Consultar los 24.200 triángulos del terreno en cada sonda y en cada
@@ -264,7 +265,7 @@ export function crearConsultaTransitable(escenario: Escenario): ConsultaTransita
     ...extraerTriangulos(recolectarMallas(escenario, 'rio')),
   ];
 
-  /** Altura de la cubierta del puente: menor de las 9 sondas, o null. */
+  /** Altura de la superficie del puente (cubierta o rampas): menor de las 9 sondas, o null. */
   const alturaPuente = (x: number, z: number): number | null => {
     let menor: number | null = null;
     for (const [dx, dz] of SONDAS_PUENTE) {
@@ -280,7 +281,7 @@ export function crearConsultaTransitable(escenario: Escenario): ConsultaTransita
     const yTerreno = alturaMaximaEnIndice(indiceTerreno, x, z);
     const yPuente = alturaPuente(x, z);
 
-    // Superficie pisable: la más alta de terreno y cubierta de puente.
+    // Superficie pisable: la más alta de terreno y puente (cubierta o rampa).
     let ySuperficie: number | null;
     if (yTerreno === null) {
       ySuperficie = yPuente;
@@ -298,5 +299,57 @@ export function crearConsultaTransitable(escenario: Escenario): ConsultaTransita
       return true;
     }
     return ySuperficie >= yAgua + CONFIG.transitable.margenAgua;
+  };
+}
+
+/** Consulta de zona jugable: true si (x, z) permite estar al personaje. */
+export type ConsultaZonaJugable = (x: number, z: number) => boolean;
+
+/** Ajustes opcionales de `crearConsultaZonaJugable`. */
+export interface OpcionesZonaJugable {
+  /** Profundidad máxima vadeable del mar, en m (CONFIG.limiteMar.profundidadMaxima). */
+  readonly profundidadMaxima?: number;
+}
+
+/**
+ * Crea la consulta de la zona jugable frente al mar: el personaje puede
+ * estar en cualquier punto con terreno (tierra o cauce del río) siempre
+ * que el mar no tenga allí más de `profundidadMaxima` de agua. Fuera de
+ * la malla del terreno, o donde el lecho marino queda demasiado profundo,
+ * la consulta devuelve false y el controlador físico aplica la barrera
+ * invisible que impide avanzar (jugador y bots).
+ *
+ * Solo usa la malla del mar (tipo `agua`) y el terreno (tipo `terreno`):
+ * el río no es una barrera (tiene su propio peligro por caída) y el mar
+ * no causa daño por sí mismo.
+ *
+ * @param escenario Escenario ya cargado con `cargarEscenario`.
+ * @param opciones Profundidad máxima opcional (por defecto CONFIG).
+ * @returns Predicado que indica si (x, z) pertenece a la zona jugable.
+ */
+export function crearConsultaZonaJugable(
+  escenario: Escenario,
+  opciones: OpcionesZonaJugable = {},
+): ConsultaZonaJugable {
+  escenario.modelo.updateMatrixWorld(true);
+
+  const indiceTerreno = crearIndice(extraerTriangulos(recolectarMallas(escenario, 'terreno')));
+  // El mar es un plano enorme: se consulta linealmente, como el agua en
+  // `crearConsultaTransitable`, para no indexarlo en miles de celdas.
+  const triangulosMar = extraerTriangulos(recolectarMallas(escenario, 'agua'));
+  const profundidadMaxima = opciones.profundidadMaxima ?? CONFIG.limiteMar.profundidadMaxima;
+
+  return (x: number, z: number): boolean => {
+    const yTerreno = alturaMaximaEnIndice(indiceTerreno, x, z);
+    if (yTerreno === null) {
+      return false;
+    }
+    const yMar = alturaMaximaEnLista(triangulosMar, x, z);
+    if (yMar === null) {
+      return true;
+    }
+    // Profundidad positiva si el lecho queda por debajo de la lámina del
+    // mar; negativa en tierra emergida o en el cauce elevado del río.
+    return yMar - yTerreno <= profundidadMaxima;
   };
 }

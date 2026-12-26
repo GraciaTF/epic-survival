@@ -7,17 +7,36 @@ import { CamaraTerceraPersona } from './nucleo/camara';
 import { Entrada } from './nucleo/entrada';
 import { ControladorMovimiento } from './nucleo/movimiento';
 import { crearConsultaSuelo } from './mundo/suelo';
-import { crearConsultaTransitable } from './mundo/transitable';
+import { crearConsultaTransitable, crearConsultaZonaJugable } from './mundo/transitable';
 import { crearConsultaAlturaRio } from './mundo/rio';
 import { DetectorRio } from './mundo/deteccionRio';
 import { crearMundoFisico } from './fisica/mundo';
 import { crearControladorPersonaje } from './jugador/control';
 import { CONFIGURACIONES, buscarConfiguracion } from './personajes/configuraciones';
 import { Personaje } from './personajes/personaje';
+import { CicloVida } from './personajes/cicloVida';
 import { actualizarPartida, crearPartida } from './reglas/partida';
-import type { EstadoPartida, Suceso } from './reglas/partida';
+import type { EstadoPartida, IdParticipante, Protector, Suceso } from './reglas/partida';
+import type { Coordenadas } from './jugador/control';
 import { Bot } from './bots/bot';
 import { crearHud } from './ui/hud';
+import { crearPantallaResultado } from './ui/pantallaResultado';
+import { Cofre } from './objetos/cofre';
+import type { ParticipantePosicion } from './objetos/contacto';
+import { sincronizarEsprintParticipantes } from './objetos/botas';
+import { crearValidadorUbicacionCofre } from './objetos/ubicacionCofre';
+import { VistaCofre } from './objetos/vistaCofre';
+import type { VistaContenidoCofre } from './objetos/vistaCofre';
+import { VistaSalvavidas } from './objetos/vistaSalvavidas';
+import { VistaCasco } from './objetos/vistaCasco';
+import { VistaBotas } from './objetos/vistaBotas';
+import { crearEscenarioPeligros } from './peligros/escenarioPeligros';
+import { ControlPeligros } from './peligros/controlPeligros';
+import type { EventoControlPeligros } from './peligros/controlPeligros';
+import type { ParticipantePeligro, TipoPeligro } from './peligros/tipos';
+import { VistaTerremoto } from './peligros/vistaTerremoto';
+import { VistaTsunami } from './peligros/vistaTsunami';
+import { VistaSerpiente } from './peligros/vistaSerpiente';
 
 // Epic Survival — punto de entrada y raíz de composición.
 // Aquí se ensamblan los sistemas del juego (escena, entrada, mundo
@@ -66,6 +85,13 @@ const suelo = crearConsultaSuelo(escena.escenario);
 // de la isla antes de entrar (src/mundo/transitable.ts).
 const transitable = crearConsultaTransitable(escena.escenario);
 
+// --- Límite invisible del mar (barrera de zona jugable) ---
+// El mar no causa daño: el personaje puede vadear hasta la profundidad
+// máxima configurada; más allá (o fuera de la malla del terreno) la
+// consulta devuelve false y el controlador físico recorta el avance. Se
+// aplica al jugador y a los bots con la misma consulta geométrica real.
+const zonaJugable = crearConsultaZonaJugable(escena.escenario);
+
 // --- Superficie del río y detector de caída/entrada ---
 // La consulta lee solo la malla semántica del río (tipo 'rio'), no el
 // mar. El detector compara cada paso la posición de los PIES de cada
@@ -76,15 +102,17 @@ const alturaRio = crearConsultaAlturaRio(escena.escenario);
 const detectorRio = new DetectorRio(alturaRio);
 
 // --- Mundo físico del escenario (Rapier) ---
-// Único trimesh estático con lo que bloquea o es pisable: terreno,
-// puentes, troncos de los árboles en pie y rocas obstáculo
+// Colisionador trimesh estático base (terreno, troncos de los árboles en
+// pie y rocas obstáculo) más una pieza física independiente por cada
+// elemento del puente, para poder desactivar su colisión de una en una
 // (src/fisica/mundo.ts). Se crea antes que el personaje porque su
 // cápsula vivirá dentro de este mundo.
 const fisica = await crearMundoFisico(escena.escenario);
 const t = fisica.triangulos;
 console.log(
   `Mundo físico: ${t.total} triángulos ` +
-    `(terreno=${t.terreno}, puente=${t.puente}, arbol=${t.arbol}, roca=${t.roca}).`,
+    `(terreno=${t.terreno}, puente=${t.puente} en ${fisica.piezasPuente.length} piezas, ` +
+    `arbol=${t.arbol}, roca=${t.roca}).`,
 );
 
 // --- Personaje jugador: Leñador ---
@@ -103,14 +131,14 @@ const personaje = await Personaje.crear(configuracion);
 // Se resuelve ANTES del primer fotograma para que la primera imagen
 // ya salga con el personaje encima del suelo y la cámara a su altura.
 const alturaAparicion = suelo(0, -1.5, 0) ?? 0;
+// Punto inicial seguro del jugador: es también su reaparición tras Death01.
+const aparicionJugador = { x: 0, y: alturaAparicion, z: -1.5 };
 
 // Una cápsula y un KinematicCharacterController propios (cada
 // personaje llama a esta función con su punto de aparición; ver
 // src/jugador/control.ts).
-const control = crearControladorPersonaje(fisica.mundo, {
-  x: 0,
-  y: alturaAparicion,
-  z: -1.5,
+const control = crearControladorPersonaje(fisica.mundo, aparicionJugador, {
+  esZonaJugable: zonaJugable,
 });
 // Primer paso del mundo: Rapier solo refresca su índice de consultas
 // al dar un paso; sin él, el primer desplazar no vería el escenario.
@@ -134,6 +162,81 @@ const movimiento = new ControladorMovimiento(
   control,
   () => camara.orientacion,
 );
+
+// --- Peligros y catástrofes (docs/diseno.md §3.5) ---
+// Geometría real: centro/radio de la isla emergida, los 8 árboles caíbles
+// (base del tronco y altura total), la malla del mar y las 7 piezas del
+// puente. El controlador puro selecciona terremoto, tsunami o serpiente
+// con la misma probabilidad, reparte avisos y esperas decrecientes y
+// resuelve impactos; las vistas Three.js los representan y retiran las
+// colisiones correspondientes (árboles y puente).
+const escenarioPeligros = crearEscenarioPeligros(escena.escenario);
+const controlPeligros = new ControlPeligros({
+  isla: escenarioPeligros.isla,
+  arboles: escenarioPeligros.arboles,
+  aleatorio: Math.random,
+});
+const vistaTerremoto = new VistaTerremoto({
+  datos: escenarioPeligros,
+  fisica,
+  camara,
+});
+const vistaTsunami = new VistaTsunami({
+  contenedor: escena.scene,
+  datos: escenarioPeligros,
+});
+const vistaSerpiente = new VistaSerpiente({
+  contenedor: escena.scene,
+});
+console.log(
+  `Peligros: isla de radio ${escenarioPeligros.isla.radio.toFixed(2)} m en ` +
+    `(${escenarioPeligros.isla.centro.x.toFixed(2)}, ${escenarioPeligros.isla.centro.z.toFixed(2)}), ` +
+    `${escenarioPeligros.arboles.length} árboles caíbles, ` +
+    `${escenarioPeligros.piezasPuente.length} piezas de puente` +
+    `${escenarioPeligros.mallaMar === null ? ' (sin malla de mar)' : ''}.`,
+);
+
+/** Conecta los eventos del controlador puro con las vistas de cada peligro. */
+function aplicarEventoPeligro(evento: EventoControlPeligros): void {
+  if (evento.tipo === 'aviso') {
+    if (evento.peligro === 'terremoto') {
+      vistaTerremoto.iniciarAviso(evento.duracion);
+    } else if (evento.peligro === 'tsunami') {
+      vistaTsunami.iniciarAviso(evento.duracion, evento.zona);
+    } else {
+      vistaSerpiente.iniciarAviso(evento.duracion, evento.sombra);
+    }
+    return;
+  }
+  if (evento.peligro === 'terremoto') {
+    vistaTerremoto.impacto({
+      puenteDestruido: evento.puenteDestruido,
+      arbol: evento.arbol,
+      direccionCaida: evento.direccionCaida,
+    });
+  } else if (evento.peligro === 'tsunami') {
+    vistaTsunami.impacto(evento.zona);
+  } else {
+    vistaSerpiente.impacto(evento.sombra);
+  }
+}
+
+// --- Ciclo de daño, muerte y reaparición del jugador ---
+// El MISMO CicloVida que usa cada Bot (src/personajes/cicloVida.ts):
+// al perder una vida se frena el movimiento y se reproduce Death01;
+// mientras dura, el jugador no recibe daño ni Camina; al terminar,
+// reaparece en su punto inicial o queda eliminado si era la última vida.
+const cicloJugador = new CicloVida({
+  aparicion: aparicionJugador,
+  alIniciarMuerte: () => {
+    movimiento.detener();
+    personaje.reproducir('Death01');
+  },
+  reubicar: (posicion) => {
+    movimiento.reubicar(posicion);
+  },
+});
+personaje.alTerminarClip((clip) => cicloJugador.notificarClipTerminado(clip));
 
 // --- Reglas de la partida (lógica pura, src/reglas/partida.ts) ---
 // El jugador es el único humano del plantel: la máquina completa el
@@ -181,6 +284,7 @@ for (const [indice, participante] of participantesCpu.entries()) {
     aparicion: { x: aparicion.x, y: alturaBot, z: aparicion.z },
     semilla: CONFIG.bots.semilla + indice,
     esTransitable: transitable,
+    esZonaJugable: zonaJugable,
   });
   escena.scene.add(bot.objeto);
   bots.push(bot);
@@ -193,7 +297,75 @@ fisica.mundo.step();
 // Bots por identificador de participante para consultar sus pies en el bucle.
 const botsPorId = new Map(bots.map((bot) => [bot.id, bot]));
 
-// --- Marcador de vidas (HUD) ---
+// --- Sincronización del esprint con los protectores ---
+// Aplica a CADA participante (jugador y bots) la espera que le
+// corresponde según su inventario en las reglas: 5 s sin botas y 3 s con
+// botas. La duración del esprint (1,5 s) no cambia. Se llama al crear la
+// partida y siempre que el estado de reglas cambie, de modo que adquirir
+// o perder las botas y empezar una partida nueva restablecen la espera.
+function sincronizarEsprint(estado: EstadoPartida): void {
+  sincronizarEsprintParticipantes(estado, (participante, segundos) => {
+    if (participante === ID_JUGADOR) {
+      entrada.fijarEsperaSprint(segundos);
+    } else {
+      botsPorId.get(participante)?.fijarEsperaSprint(segundos);
+    }
+  });
+}
+sincronizarEsprint(partida);
+
+// --- Cofres: salvavidas, casco y botas ocultos ---
+// Hay exactamente un cofre por objeto protector. Cada uno sortea UNA
+// ubicación válida al comenzar la partida (terreno transitable, accesible
+// y fuera de río, mar y puente) con la geometría real del escenario. En la
+// partida real el azar es Math.random; la lógica acepta un generador
+// inyectable para pruebas deterministas. La ubicación queda fija durante
+// la partida; `reiniciarPartida()` la vuelve a sortear en una nueva.
+// Todos los cofres son visualmente idénticos y su contenido permanece
+// oculto hasta el primer contacto; el segundo contacto (tras salir y
+// volver a entrar) lo recoge y retira cofre y objeto de la escena.
+interface CofreEnEscena {
+  readonly cofre: Cofre;
+  readonly vista: VistaCofre;
+}
+
+const validadorCofre = crearValidadorUbicacionCofre(escena.escenario, {
+  transitable,
+  alturaRio,
+  suelo,
+});
+
+function crearCofreEnEscena(
+  contenido: Protector,
+  crearContenido: (posicion: Coordenadas) => VistaContenidoCofre,
+): CofreEnEscena {
+  const cofre = new Cofre({
+    contenido,
+    limites: validadorCofre.limites,
+    esUbicacionValida: validadorCofre.esValida,
+    aleatorio: Math.random,
+  });
+  const { x, z } = cofre.ubicacion;
+  const posicion: Coordenadas = {
+    x,
+    y: validadorCofre.altura(x, z),
+    z,
+  };
+  const vista = new VistaCofre(posicion, crearContenido(posicion));
+  vista.colocarEn(escena.scene, posicion);
+  console.log(
+    `Cofre de ${contenido} en (${x.toFixed(2)}, ${posicion.y.toFixed(2)}, ${z.toFixed(2)}).`,
+  );
+  return { cofre, vista };
+}
+
+const cofres: readonly CofreEnEscena[] = [
+  crearCofreEnEscena('salvavidas', (posicion) => new VistaSalvavidas(posicion)),
+  crearCofreEnEscena('casco', (posicion) => new VistaCasco(posicion)),
+  crearCofreEnEscena('botas', (posicion) => new VistaBotas(posicion)),
+];
+
+// --- Marcador de vidas e inventario (HUD) ---
 // Se monta una sola vez sobre el lienzo y se alimenta del estado real de
 // las reglas (src/ui/hud.ts). El jugador controlado se destaca con
 // `ID_JUGADOR`; los nombres son los de los personajes ya configurados.
@@ -203,8 +375,86 @@ const hud = crearHud({
 });
 hud.actualizar(partida);
 
+// --- Pantalla de resultados y reinicio de partida ---
+// Se monta una vez y permanece oculta mientras se juega. Al finalizar se
+// muestra con la lógica pura de src/ui/pantallaResultado.ts; el botón
+// «Volver a jugar» llama a `reiniciarPartida`, que reutiliza las mismas
+// entidades (personaje, bots, cofres, vistas y física) reiniciando su
+// estado en lugar de crear duplicados.
+const pantallaResultado = crearPantallaResultado({
+  idJugador: ID_JUGADOR,
+  personajes: nombresParticipantes,
+  alVolverAJugar: () => {
+    reiniciarPartida();
+  },
+});
+
+/**
+ * Reinicia la partida desde cero reutilizando los sistemas ya creados:
+ * reglas nuevas, entrada limpia, jugador y bots en sus apariciones,
+ * cofres y objetos recolocados, río y peligros reiniciados, cámara
+ * restablecida y un paso físico para refrescar el índice de Rapier.
+ */
+function reiniciarPartida(): void {
+  partida = crearPartida({
+    participantes: [{ id: ID_JUGADOR, tipo: 'humano' }],
+  });
+
+  // Entrada limpia: sin teclas, ratón, mando ni esprint de la partida anterior.
+  entrada.reiniciar();
+
+  // Jugador: ciclo de vida activo, movimiento detenido y en su aparición.
+  cicloJugador.reiniciar();
+  movimiento.reiniciar(aparicionJugador);
+  personaje.reproducir('Idle_Loop', 0);
+
+  // Bots: mismo reinicio completo con su cerebro, esprint y animación.
+  for (const bot of bots) {
+    bot.reiniciar();
+  }
+
+  // Detector del río: olvida el estado fuera/dentro anterior.
+  detectorRio.reiniciar();
+
+  // Peligros: director, terremoto y avisos/impactos visuales vueltos a empezar.
+  controlPeligros.reiniciar();
+  vistaTerremoto.reiniciar();
+  vistaTsunami.reiniciar();
+  vistaSerpiente.reiniciar();
+
+  // Cofres: nueva ubicación sorteada y cofre cerrado con su contenido oculto.
+  for (const { cofre, vista } of cofres) {
+    const { x, z } = cofre.reiniciarPartida();
+    const posicion: Coordenadas = {
+      x,
+      y: validadorCofre.altura(x, z),
+      z,
+    };
+    vista.colocarEn(escena.scene, posicion);
+  }
+
+  // Cámara después de recolocar al jugador: encuadre inicial sin sacudida.
+  camara.reiniciar();
+
+  // Esprint (espera de 5 s sin botas), HUD y pantalla de resultados.
+  sincronizarEsprint(partida);
+  hud.actualizar(partida);
+  pantallaResultado.ocultar();
+
+  // Un paso físico refresca el índice de consultas de Rapier con las
+  // cápsulas y piezas del escenario ya recolocadas.
+  fisica.mundo.step();
+}
+
 const juego: Juego = {
   actualizar(paso) {
+    // Partida finalizada: la lógica queda congelada. No se mueven los
+    // personajes, no avanzan peligros, no hay daños ni interacciones
+    // nuevas; `dibujar` sigue animando lo que ya estaba en curso.
+    if (partida.fase === 'finalizada') {
+      return;
+    }
+
     // Orden obligatorio: la entrada renueva los ejes, el mando y los
     // temporizadores del esprint ANTES de que la cámara y el
     // movimiento los lean. La cámara se actualiza DESPUÉS de la
@@ -212,20 +462,94 @@ const juego: Juego = {
     // que depende el desplazamiento (paso fijo, en sincronía con el
     // personaje).
     entrada.actualizar(paso);
+    // Fin pendiente de Death01: si toca reaparecer, la nueva posición
+    // queda aplicada antes de que la cámara y el movimiento la lean.
+    const finDeMuerteJugador = cicloJugador.actualizar();
     camara.actualizar(paso);
-    movimiento.actualizar(paso);
+    if (cicloJugador.bloqueado) {
+      // Muriendo (Death01) o eliminado: física y sincronía, sin control.
+      movimiento.actualizarBloqueado(paso);
+    } else if (!finDeMuerteJugador) {
+      // En el paso en que reaparece ya se ha aplicado la reubicación
+      // exacta en la aparición; el control vuelve en el siguiente paso.
+      movimiento.actualizar(paso);
+    }
     // Los bots comparten el controlador de movimiento y aplican su
     // intención a su propia cápsula antes del único paso físico.
     for (const bot of bots) {
       bot.actualizar(paso);
     }
     // El mundo físico avanza UNA vez por paso fijo, DESPUÉS del
-    // movimiento: el controlador ya pidió su nueva posición
-    // (setNextKinematicTranslation) y `step` la aplica y refresca el
-    // índice de consultas para el paso siguiente. El timestep de
-    // Rapier se sincroniza con el paso fijo del bucle.
+    // movimiento: cada controlador ya pidió su nueva posición
+    // (setNextKinematicTranslation), incluida la altura resuelta con
+    // gravedad, y `step` la aplica y refresca el índice de consultas
+    // para el paso siguiente. El timestep de Rapier se sincroniza con
+    // el paso fijo del bucle.
     fisica.mundo.timestep = paso;
     fisica.mundo.step();
+
+    // --- Participantes activos y contacto con los cofres ---
+    // Solo los participantes activos (ni eliminados ni reproduciendo
+    // Death01) generan peligros o interactúan con los cofres. Se reúne
+    // una vez la posición de los PIES de cada uno (control.posicion /
+    // bot.posicion).
+    const posicionesActivas = new Map<string, { x: number; y: number; z: number }>();
+    for (const participante of partida.participantes) {
+      if (participante.eliminado) {
+        continue;
+      }
+      const esJugador = participante.id === ID_JUGADOR;
+      const bot = botsPorId.get(participante.id);
+      const puedeRecibirDano = esJugador
+        ? cicloJugador.puedeRecibirDano
+        : bot?.puedeRecibirDano === true;
+      if (!puedeRecibirDano) {
+        continue;
+      }
+      const pies = esJugador ? control.posicion : bot?.posicion;
+      if (pies === undefined) {
+        continue;
+      }
+      posicionesActivas.set(participante.id, pies);
+    }
+
+    const sucesos: Suceso[] = [];
+    // Hay un cofre por objeto (salvavidas, casco y botas). El primer
+    // contacto nuevo con un cofre lo abre y revela su contenido; un
+    // contacto nuevo posterior (tras salir y volver a entrar) permite a
+    // cualquier participante recogerlo. Al recogerlo se emite UN suceso
+    // `adquirido` (antes que los peligros del mismo paso, para que el
+    // salvavidas proteja ya del río si coincide) y cofre y objeto
+    // desaparecen de la escena. Un mismo participante no recoge dos
+    // objetos en el mismo paso.
+    if (partida.fase === 'jugando') {
+      const participantesCerca: ParticipantePosicion[] = [];
+      for (const [id, pies] of posicionesActivas) {
+        participantesCerca.push({ id, x: pies.x, z: pies.z });
+      }
+      const recogidosEstePaso = new Set<string>();
+
+      for (const { cofre, vista } of cofres) {
+        const candidatos = participantesCerca.filter(
+          (participante) => !recogidosEstePaso.has(participante.id),
+        );
+        const resultado = cofre.actualizarContactos(candidatos);
+        if (resultado === null) {
+          continue;
+        }
+        if (resultado.tipo === 'abierto') {
+          vista.abrir();
+        } else {
+          sucesos.push({
+            tipo: 'adquirido',
+            participante: resultado.participante,
+            objeto: resultado.objeto,
+          });
+          vista.retirar();
+          recogidosEstePaso.add(resultado.participante);
+        }
+      }
+    }
 
     // --- Peligro del río ---
     // Se comprueba DESPUÉS del movimiento y del paso físico, con la
@@ -233,13 +557,12 @@ const juego: Juego = {
     // cápsula): así cruzar el puente por la cubierta no dispara nada y
     // caer al cauce sí. Cada transición fuera -> dentro emite UN único
     // suceso de peligro `'rio'`; los eliminados quedan fuera.
-    const sucesos: Suceso[] = [];
+    // Sucesos y detección solo para participantes activos: mientras se
+    // reproduce Death01 (o ya eliminados) no se generan nuevos daños.
+    // Con salvavidas el participante sigue activo: el detector emite el
+    // suceso y las reglas lo convierten en `protegido`, sin muerte.
     for (const participante of partida.participantes) {
-      if (participante.eliminado) {
-        continue;
-      }
-      const bot = botsPorId.get(participante.id);
-      const pies = participante.id === ID_JUGADOR ? control.posicion : bot?.posicion;
+      const pies = posicionesActivas.get(participante.id);
       if (pies === undefined) {
         continue;
       }
@@ -252,32 +575,84 @@ const juego: Juego = {
       }
     }
 
+    // --- Peligros y catástrofes (después de cofres y río) ---
+    // Con los participantes activos y sus pies actuales. El controlador
+    // puro emite eventos para las vistas (aviso/impacto) y sucesos
+    // `peligro` que las reglas aplicarán en este mismo paso. El orden
+    // cofres → río → peligros → reglas permite que un objeto recogido en
+    // este paso (p. ej. salvavidas) proteja ya del peligro del mismo paso.
+    let peligroEnAvisoTrasPaso: TipoPeligro | null = null;
+    if (partida.fase === 'jugando') {
+      const participantesPeligro: ParticipantePeligro[] = [];
+      for (const [id, pies] of posicionesActivas) {
+        participantesPeligro.push({ id, x: pies.x, y: pies.y, z: pies.z });
+      }
+      const pasoPeligros = controlPeligros.actualizar(paso, participantesPeligro);
+      for (const evento of pasoPeligros.eventos) {
+        aplicarEventoPeligro(evento);
+      }
+      sucesos.push(...pasoPeligros.sucesos);
+      peligroEnAvisoTrasPaso = controlPeligros.peligroEnAviso;
+    }
+
     // --- Reglas de la partida ---
-    // Los sucesos llegan como DATOS desde los sistemas del mundo (por
-    // ahora, las entradas al río). Las reglas devuelven el estado nuevo
-    // (inmutable: se reasigna) y los efectos producidos.
+    // Los sucesos llegan como DATOS desde los sistemas del mundo (cofres,
+    // río y peligros). Las reglas devuelven el estado nuevo (inmutable:
+    // se reasigna) y los efectos producidos.
     const estadoAnterior = partida;
     const resultado = actualizarPartida(partida, sucesos);
     partida = resultado.estado;
 
-    // El marcador se repinta solo cuando las reglas producen un estado
-    // nuevo (pérdida de vida, eliminación, etc.).
-    if (partida !== estadoAnterior) {
-      hud.actualizar(partida);
+    // Al finalizar la partida se cancelan los avisos activos pendientes:
+    // el controlador deja de emitir y la vista del peligro en aviso
+    // retira su efecto (temblor, retirada del mar o sombra). Un impacto
+    // que ya haya empezado en este paso conserva su animación.
+    if (estadoAnterior.fase === 'jugando' && partida.fase === 'finalizada') {
+      controlPeligros.cancelar();
+      if (peligroEnAvisoTrasPaso === 'terremoto') {
+        vistaTerremoto.detenerAviso();
+      } else if (peligroEnAvisoTrasPaso === 'tsunami') {
+        vistaTsunami.detenerAviso();
+      } else if (peligroEnAvisoTrasPaso === 'serpiente') {
+        vistaSerpiente.detenerAviso();
+      }
+      pantallaResultado.mostrar(partida);
     }
 
-    // Presentación de los efectos. El marcador de vidas ya se ha
-    // actualizado con el estado de las reglas; aquí solo se integra el
-    // efecto de botas con la entrada. `perderVida`, `eliminar` y
-    // `victoria` quedan para futuras animaciones y pantallas finales
-    // (docs/diseno.md).
+    // El marcador se repinta solo cuando las reglas producen un estado
+    // nuevo (pérdida de vida, eliminación, recogida de protectores, etc.).
+    if (partida !== estadoAnterior) {
+      hud.actualizar(partida);
+      sincronizarEsprint(partida);
+    }
+
+    // Presentación de los efectos. El marcador de vidas e inventario ya se
+    // ha actualizado con el estado de las reglas (incluido el consumo del
+    // casco y la recogida de las botas); aquí se inicia el MISMO ciclo de
+    // muerte/reaparición para el jugador y para cada bot. `protegido`,
+    // `consumir`, `adquirido` y `victoria` quedan para futuras
+    // presentaciones (docs/diseno.md). Los efectos `adquirido` del
+    // salvavidas, el casco y las botas ya están reflejados en el HUD, sus
+    // vistas se retiraron al detectar la recogida y la espera del esprint
+    // ya está sincronizada para jugador y bots.
+    // Varios daños al mismo participante en un mismo paso se resuelven con
+    // UNA sola muerte (una animación `Death01`): será definitiva si alguna
+    // de las pérdidas deja 0 vidas, aunque el primer efecto no lo fuera.
+    const muertesDelPaso = new Map<IdParticipante, boolean>();
     for (const efecto of resultado.efectos) {
-      if (
-        efecto.tipo === 'adquirido' &&
-        efecto.participante === ID_JUGADOR &&
-        efecto.objeto === 'botas'
-      ) {
-        entrada.fijarEsperaSprint(CONFIG.reglas.esperaSprintConBotas);
+      if (efecto.tipo === 'perderVida') {
+        const eraDefinitiva = muertesDelPaso.get(efecto.participante) ?? false;
+        muertesDelPaso.set(
+          efecto.participante,
+          eraDefinitiva || efecto.vidasRestantes === 0,
+        );
+      }
+    }
+    for (const [participante, eliminado] of muertesDelPaso) {
+      if (participante === ID_JUGADOR) {
+        cicloJugador.iniciarMuerte(eliminado);
+      } else {
+        botsPorId.get(participante)?.iniciarMuerte(eliminado);
       }
     }
   },
@@ -286,6 +661,14 @@ const juego: Juego = {
     for (const bot of bots) {
       bot.actualizarAnimacion(dt);
     }
+    for (const { vista } of cofres) {
+      vista.actualizar(dt);
+    }
+    // Presentación de peligros: temblor, colapso/caída de árboles,
+    // retirada del mar/ola y sombra/serpiente (una vez por fotograma).
+    vistaTerremoto.actualizar(dt);
+    vistaTsunami.actualizar(dt);
+    vistaSerpiente.actualizar(dt);
     // La cámara ya no se actualiza aquí: vive en la lógica (arriba).
   },
 };

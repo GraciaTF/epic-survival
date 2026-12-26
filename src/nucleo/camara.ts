@@ -61,6 +61,22 @@ export interface OpcionesCamara {
   readonly pitchMax?: number;
 }
 
+/**
+ * Sacudida temporal de la cámara (p. ej. aviso de terremoto).
+ *
+ * - `amplitud`: desplazamiento máximo de la posición, en metros.
+ * - `frecuencia`: velocidad angular de la oscilación, en rad/s.
+ * - `giro`: balanceo máximo (roll) alrededor del eje de mira, en rad.
+ *
+ * La cámara suma el desplazamiento después de colocarse en su posición
+ * esférica y de mirar al foco; conserva la mirada y añade el balanceo.
+ */
+export interface SacudidaCamara {
+  readonly amplitud: number;
+  readonly frecuencia: number;
+  readonly giro: number;
+}
+
 export class CamaraTerceraPersona {
   /** Cámara de la escena que se dirige. */
   private readonly camara: THREE.PerspectiveCamera;
@@ -87,7 +103,12 @@ export class CamaraTerceraPersona {
   /** Yaw propio de la cámara en radianes (0 = mirando a +Z). */
   private yawCamara: number;
   /** Inclinación en radianes: positiva = cámara por encima del foco. */
+  private readonly pitchInicial: number;
   private pitch: number;
+  /** Sacudida activa o null si la cámara está estable. */
+  private sacudida: SacudidaCamara | null = null;
+  /** Tiempo acumulado de la sacudida activa, en segundos. */
+  private tiempoSacudida = 0;
 
   constructor(
     camara: THREE.PerspectiveCamera,
@@ -109,7 +130,8 @@ export class CamaraTerceraPersona {
     // Estado inicial: detrás del personaje con el encuadre histórico
     // (4,5 m horizontales y 2,2 m de altura, ver cabecera).
     this.yawCamara = objetivo.rotation.y;
-    this.pitch = Math.atan2(altura - this.puntoMira, distancia);
+    this.pitchInicial = Math.atan2(altura - this.puntoMira, distancia);
+    this.pitch = this.pitchInicial;
     this.foco.set(
       objetivo.position.x,
       objetivo.position.y + this.puntoMira,
@@ -128,6 +150,72 @@ export class CamaraTerceraPersona {
   /** Inclinación actual en radianes (positiva = cámara por encima). */
   get inclinacion(): number {
     return this.pitch;
+  }
+
+  /** true mientras hay una sacudida activa. */
+  get sacudidaActiva(): boolean {
+    return this.sacudida !== null;
+  }
+
+  /**
+   * Fija o retira la sacudida de cámara. Pasar `null` la detiene y
+   * devuelve la cámara a su posición estable en el siguiente paso.
+   *
+   * Cambiar la intensidad mientras ya está activa NO reinicia su fase
+   * (la oscilación continúa sin saltos); solo se reinicia al pasar de
+   * estable a sacudida o al detenerla.
+   *
+   * @throws Si algún componente no es finito o es negativo, o la
+   *         frecuencia no es > 0.
+   */
+  fijarSacudida(sacudida: SacudidaCamara | null): void {
+    if (sacudida === null) {
+      this.sacudida = null;
+      this.tiempoSacudida = 0;
+      return;
+    }
+    if (
+      !Number.isFinite(sacudida.amplitud) ||
+      sacudida.amplitud < 0 ||
+      !Number.isFinite(sacudida.giro) ||
+      sacudida.giro < 0 ||
+      !Number.isFinite(sacudida.frecuencia) ||
+      sacudida.frecuencia <= 0
+    ) {
+      throw new Error('Sacudida de cámara no válida.');
+    }
+    if (sacudida.amplitud === 0 && sacudida.giro === 0) {
+      this.sacudida = null;
+      this.tiempoSacudida = 0;
+      return;
+    }
+    if (this.sacudida === null) {
+      this.tiempoSacudida = 0;
+    }
+    this.sacudida = {
+      amplitud: sacudida.amplitud,
+      frecuencia: sacudida.frecuencia,
+      giro: sacudida.giro,
+    };
+  }
+
+  /**
+   * Devuelve la cámara a su encuadre inicial para una partida nueva:
+   * yaw y pitch iniciales, foco centrado en el objetivo actual y sin
+   * sacudida. Debe llamarse después de recolocar al personaje seguido.
+   */
+  reiniciar(): void {
+    this.yawCamara = this.objetivo.rotation.y;
+    this.pitch = this.pitchInicial;
+    this.foco.set(
+      this.objetivo.position.x,
+      this.objetivo.position.y + this.puntoMira,
+      this.objetivo.position.z,
+    );
+    this.sacudida = null;
+    this.tiempoSacudida = 0;
+    // Recoloca la cámara de inmediato (factor de seguimiento 0 con paso 0).
+    this.actualizar(0);
   }
 
   /**
@@ -171,5 +259,20 @@ export class CamaraTerceraPersona {
       this.foco.z - Math.cos(this.yawCamara) * horizontal,
     );
     this.camara.lookAt(this.mira.copy(this.foco));
+
+    // --- 5. Sacudida temporal (terremoto): offset + roll tras mirar ---
+    // La posición base se recalcula cada paso en el bloque 4, así que el
+    // offset no se acumula. Se conserva la mirada al foco y se añade
+    // balanceo alrededor del eje de mira.
+    if (this.sacudida !== null) {
+      this.tiempoSacudida += paso;
+      const fase = this.tiempoSacudida * this.sacudida.frecuencia;
+      const amplitud = this.sacudida.amplitud;
+      this.camara.position.x += Math.sin(fase) * amplitud;
+      this.camara.position.y += Math.cos(fase * 1.31) * amplitud * 0.65;
+      this.camara.position.z += Math.sin(fase * 0.73) * amplitud * 0.6;
+      this.camara.lookAt(this.mira);
+      this.camara.rotateZ(Math.sin(fase * 0.91) * this.sacudida.giro);
+    }
   }
 }

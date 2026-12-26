@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import { Esprint } from './esprint';
 
 /*
  * Sistema de entrada de Epic Survival (sesión 3, ampliado en el paso
@@ -106,14 +107,12 @@ function normalizarStick(valor: number, zonaMuerta: number): number {
 }
 
 export class Entrada {
-  /** Duración del esprint, en segundos. */
-  private readonly duracionSprint: number;
   /**
-   * Espera tras activar el esprint, en segundos. No es `readonly`:
-   * las botas de velocidad la reducen (5 → 3) mediante
-   * `fijarEsperaSprint`; la lógica del temporizador no cambia.
+   * Temporizador compartido de esprint (duración 1,5 s y espera 5 → 3 s
+   * con botas mediante `fijarEsperaSprint`). La lógica del temporizador
+   * vive en src/nucleo/esprint.ts.
    */
-  private esperaSprint: number;
+  private readonly esprint: Esprint;
   /** Velocidad del ratón (px/s) que produce el giro máximo. */
   private readonly velocidadRatonMaxima: number;
   /** Zona muerta del stick del mando. */
@@ -139,14 +138,16 @@ export class Entrada {
   private stickCamaraInclinacion = 0;
   /** Estado anterior de RB, para detectar su borde de pulsación. */
   private mandoRB = false;
-  /** Segundos restantes de esprint activo. */
-  private tiempoSprint = 0;
-  /** Segundos restantes de espera desde la última activación. */
-  private tiempoEspera = 0;
 
   constructor(opciones: OpcionesEntrada = {}) {
-    this.duracionSprint = opciones.duracionSprint ?? CONFIG.entrada.duracionSprint;
-    this.esperaSprint = opciones.esperaSprint ?? CONFIG.entrada.esperaSprint;
+    this.esprint = new Esprint({
+      ...(opciones.duracionSprint !== undefined
+        ? { duracionSprint: opciones.duracionSprint }
+        : {}),
+      ...(opciones.esperaSprint !== undefined
+        ? { esperaSprint: opciones.esperaSprint }
+        : {}),
+    });
     this.velocidadRatonMaxima = opciones.velocidadRatonMaxima ?? CONFIG.entrada.velocidadRatonMaxima;
     this.zonaMuertaMando = Math.min(
       Math.max(opciones.zonaMuertaMando ?? CONFIG.entrada.zonaMuertaMando, 0),
@@ -226,22 +227,22 @@ export class Entrada {
 
   /** true mientras el esprint está en curso (1,5 s por defecto). */
   get sprintActivo(): boolean {
-    return this.tiempoSprint > 0;
+    return this.esprint.activo;
   }
 
   /** Segundos que quedan de esprint activo. */
   get sprintRestante(): number {
-    return this.tiempoSprint;
+    return this.esprint.restante;
   }
 
   /** true si el esprint se puede activar ahora mismo. */
   get sprintDisponible(): boolean {
-    return this.tiempoEspera <= 0 && !this.sprintActivo;
+    return this.esprint.disponible;
   }
 
   /** Segundos que faltan para que el esprint vuelva a estar disponible. */
   get esperaRestante(): number {
-    return this.tiempoEspera;
+    return this.esprint.esperaRestante;
   }
 
   // ====================================================================
@@ -256,11 +257,10 @@ export class Entrada {
    * @param delta Segundos transcurridos desde la última llamada.
    */
   actualizar(delta: number): void {
-    if (delta > 0) {
-      // --- 1. Temporizadores del esprint ---
-      this.tiempoSprint = Math.max(0, this.tiempoSprint - delta);
-      this.tiempoEspera = Math.max(0, this.tiempoEspera - delta);
+    // --- 1. Temporizadores del esprint ---
+    this.esprint.actualizar(delta);
 
+    if (delta > 0) {
       // --- 2. Ratón → ejes de cámara: px/s medios desde la última llamada ---
       // El ángulo total depende de los píxeles recorridos, no de los FPS.
       this.giroCamaraRaton = limitar(
@@ -295,7 +295,15 @@ export class Entrada {
     window.removeEventListener('contextmenu', this.manejarContexto);
     window.removeEventListener('blur', this.manejarDesenfoque);
     document.removeEventListener('mouseleave', this.manejarSalidaRaton);
+    this.reiniciar();
+  }
 
+  /**
+   * Limpia todo el estado de entrada (teclas, ratón, mando y esprint)
+   * como al inicio de una partida sin retirar los detectores de
+   * dispositivos, que siguen activos para la partida nueva.
+   */
+  reiniciar(): void {
     this.teclas.clear();
     this.ratonIzquierdo = false;
     this.pixelesCamaraX = 0;
@@ -307,8 +315,7 @@ export class Entrada {
     this.stickCamaraGiro = 0;
     this.stickCamaraInclinacion = 0;
     this.mandoRB = false;
-    this.tiempoSprint = 0;
-    this.tiempoEspera = 0;
+    this.esprint.reiniciar();
   }
 
   // ====================================================================
@@ -447,13 +454,9 @@ export class Entrada {
    * es una activación: se descarta sin notificar.
    */
   private activarSprint(): void {
-    if (this.tiempoEspera > 0 || this.tiempoSprint > 0) {
-      return;
+    if (this.esprint.activar()) {
+      this.notificar?.('sprint');
     }
-    this.tiempoSprint = this.duracionSprint;
-    // La espera cuenta desde la activación (diseno.md §4).
-    this.tiempoEspera = this.esperaSprint;
-    this.notificar?.('sprint');
   }
 
   /**
@@ -468,9 +471,6 @@ export class Entrada {
    * @throws Si no es un número finito o es negativo.
    */
   fijarEsperaSprint(segundos: number): void {
-    if (!Number.isFinite(segundos) || segundos < 0) {
-      throw new Error(`Espera del esprint no válida: ${segundos}.`);
-    }
-    this.esperaSprint = segundos;
+    this.esprint.fijarEsperaSprint(segundos);
   }
 }

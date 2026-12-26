@@ -388,3 +388,79 @@ describe('CerebroBot: límites del terreno y agua', () => {
     expect(cerebro.girar).toBeLessThan(0);
   });
 });
+
+describe('CerebroBot: reinicio para una partida nueva', () => {
+  it('vuelve al rumbo inicial, reinicia su temporizador y no consume azar', () => {
+    const consumos: number[] = [];
+    const valores = [0.25, 0.75, 0.25];
+    const aleatorio = (): number => {
+      const valor = valores[Math.min(consumos.length, valores.length - 1)] ?? 0.5;
+      consumos.push(valor);
+      return valor;
+    };
+    const cerebro = new CerebroBot({
+      aleatorio,
+      esTransitable: () => true,
+      intervaloCambioRumbo: 1,
+      giroMaximoCambio: Math.PI / 2,
+      tiempoReaccionBloqueo: 1000,
+    });
+
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+    expect(consumos).toHaveLength(1);
+
+    // Tras 1 s cambia de rumbo usando el segundo valor (0,75).
+    cerebro.actualizar(0.5, 0, 0, Math.PI / 2);
+    cerebro.actualizar(0.25, 0, 0, Math.PI / 2);
+    cerebro.actualizar(0.25, 0, 0, Math.PI / 2);
+    expect(cerebro.rumboObjetivo).toBeCloseTo((3 * Math.PI) / 4, 10);
+    expect(consumos).toHaveLength(2);
+    expect(cerebro.girar).not.toBe(0);
+
+    cerebro.reiniciar();
+
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+    expect(cerebro.avanzar).toBe(1);
+    expect(cerebro.girar).toBe(0);
+    // El reinicio no consume el generador aleatorio.
+    expect(consumos).toHaveLength(2);
+
+    // El temporizador vuelve a esperar el intervalo completo: antes de 1 s
+    // no cambia el rumbo.
+    cerebro.actualizar(0.5, 0, 0, Math.PI / 2);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+    cerebro.actualizar(0.5, 0, 0, Math.PI / 2);
+    // Ahora consume el siguiente valor (0,25): desvío −π/4 desde el inicial.
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 4, 10);
+    expect(consumos).toHaveLength(3);
+  });
+
+  it('olvida el bloqueo y las posiciones previas de la partida anterior', () => {
+    const cerebro = new CerebroBot({
+      aleatorio: generadorFijo([0.25, 0.5, 0.5, 0.5]),
+      esTransitable: () => true,
+      intervaloCambioRumbo: 100,
+      tiempoReaccionBloqueo: 0.2,
+      desvioMaximoReaccion: 0,
+    });
+
+    // Quieto en la misma posición durante dos pasos: se considera bloqueado
+    // y cambia a un rumbo contrario (π/2 + π → −π/2).
+    cerebro.actualizar(0.1, 0, 0, Math.PI / 2);
+    cerebro.actualizar(0.1, 0, 0, Math.PI / 2);
+    cerebro.actualizar(0.1, 0, 0, Math.PI / 2);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(-Math.PI / 2, 10);
+
+    cerebro.reiniciar();
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+
+    // Primer paso tras reiniciar: no hay posición previa con la que medir
+    // desplazamiento, así que no se detecta bloqueo aunque siga quieto.
+    cerebro.actualizar(0.2, 0, 0, Math.PI / 2);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+
+    // Pasos posteriores quietos sí acumulan bloqueo desde cero.
+    cerebro.actualizar(0.2, 0, 0, Math.PI / 2);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(-Math.PI / 2, 10);
+  });
+});

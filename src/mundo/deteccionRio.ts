@@ -99,4 +99,12 @@ export class DetectorRio {
   estaDentro(id: string): boolean {
     return this.dentro.has(id);
   }
+
+  /**
+   * Olvida el estado fuera/dentro de todos los participantes para una
+   * partida nueva: una primera entrada vuelve a generar suceso.
+   */
+  reiniciar(): void {
+    this.dentro.clear();
+  }
 }

@@ -147,4 +147,46 @@ describe('crearVistaHud', () => {
     expect(jugador.totalVidas).toBe(4);
     expect(jugador.corazones).toEqual([true, true, true, true]);
   });
+
+  it('la vista pública no expone inventario ni protectores aunque el estado los tenga', () => {
+    const sinObjetos = crearEstado();
+    const conObjetos = actualizarPartida(sinObjetos, [
+      { tipo: 'adquirido', participante: JUGADOR, objeto: 'botas' },
+      { tipo: 'adquirido', participante: JUGADOR, objeto: 'salvavidas' },
+      { tipo: 'adquirido', participante: JUGADOR, objeto: 'casco' },
+      { tipo: 'adquirido', participante: 'participante-1', objeto: 'casco' },
+    ]).estado;
+
+    const vistaSinObjetos = crearVistaHud(sinObjetos, { idJugador: JUGADOR });
+    const vistaConObjetos = crearVistaHud(conObjetos, { idJugador: JUGADOR });
+
+    // Solo vidas y roles: el inventario no forma parte del modelo público.
+    expect(Object.keys(vistaConObjetos)).toEqual(['participantes']);
+    for (const participante of vistaConObjetos.participantes) {
+      expect(participante).not.toHaveProperty('inventario');
+      expect(participante).not.toHaveProperty('tieneSalvavidas');
+      expect(participante).not.toHaveProperty('tieneCasco');
+      expect(participante).not.toHaveProperty('tieneBotas');
+      expect(JSON.stringify(participante)).not.toMatch(/salvavidas|casco|botas|inventario/i);
+    }
+    expect(vistaConObjetos).not.toHaveProperty('portadorSalvavidas');
+    expect(vistaConObjetos).not.toHaveProperty('portadorCasco');
+    expect(vistaConObjetos).not.toHaveProperty('portadorBotas');
+
+    // Adquirir protectores no altera nada de lo que ve el marcador público.
+    expect(vistaConObjetos).toEqual(vistaSinObjetos);
+  });
+
+  it('mantiene las vidas públicas aunque el estado tenga protectores', () => {
+    const estado = actualizarPartida(crearEstado(), [
+      { tipo: 'adquirido', participante: JUGADOR, objeto: 'salvavidas' },
+      { tipo: 'adquirido', participante: 'participante-1', objeto: 'casco' },
+    ]).estado;
+    const vista = crearVistaHud(estado, { idJugador: JUGADOR });
+
+    expect(buscar(vista, JUGADOR).vidas).toBe(CONFIG.reglas.vidasIniciales);
+    expect(buscar(vista, JUGADOR).corazones).toEqual([true, true, true]);
+    expect(buscar(vista, JUGADOR).descripcion).toBe('Jugador (TÚ): 3 de 3 vidas');
+    expect(buscar(vista, 'participante-1').descripcion).toBe('CPU 1 (CPU): 3 de 3 vidas');
+  });
 });

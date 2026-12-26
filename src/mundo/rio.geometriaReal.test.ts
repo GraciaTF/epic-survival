@@ -145,7 +145,7 @@ describe('Geometría real del GLB: río, puente y reglas', () => {
       expect(transitable(aparicion.x, aparicion.z)).toBe(true);
     }
 
-    // Cubierta del puente sobre el río: pisable (incluidos huecos entre tablones).
+    // Cubierta del puente sobre el río: pisable (con piso continuo bajo los tablones).
     for (const [x, z] of [
       [1.08, 0.65],
       [2.58, 1.15],

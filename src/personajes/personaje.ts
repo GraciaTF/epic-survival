@@ -78,6 +78,10 @@ export class Personaje {
 
   private readonly mezclador: THREE.AnimationMixer;
   private readonly acciones = new Map<NombreClip, THREE.AnimationAction>();
+  /** Nombre de cada acción, para identificar el clip del evento `finished`. */
+  private readonly nombresPorAccion = new Map<THREE.AnimationAction, NombreClip>();
+  /** Oyentes avisados cuando una acción termina (p. ej. `Death01`). */
+  private readonly oyentesFinClip: Array<(clip: NombreClip) => void> = [];
   /** Materiales propios de esta instancia (clonados o de prendas): para liberar. */
   private readonly materialesPropios: THREE.Material[] = [];
   /** Material de la camiseta (color de la configuración), para colorear. */
@@ -192,21 +196,63 @@ export class Personaje {
         accion.clampWhenFinished = true;
       }
       this.acciones.set(nombre, accion);
+      this.nombresPorAccion.set(accion, nombre);
     }
+
+    // Aviso de fin de clip (acciones LoopOnce como Death01). El oyente
+    // traduce el evento a un aviso con el nombre del clip; el ciclo de
+    // vida lo procesa en el siguiente paso de lógica.
+    this.mezclador.addEventListener('finished', (evento) => {
+      const nombre = this.nombresPorAccion.get(evento.action);
+      if (nombre === undefined) {
+        return;
+      }
+      for (const oyente of [...this.oyentesFinClip]) {
+        oyente(nombre);
+      }
+    });
 
     this.reproducir('Idle_Loop', 0);
   }
 
   /**
+   * Suscribe un oyente que se invoca cuando termina cualquier clip
+   * (evento `finished` del AnimationMixer, p. ej. `Death01`).
+   *
+   * @param oyente Recibe el nombre del clip terminado.
+   * @returns Función para cancelar la suscripción.
+   */
+  alTerminarClip(oyente: (clip: NombreClip) => void): () => void {
+    this.oyentesFinClip.push(oyente);
+    return () => {
+      const indice = this.oyentesFinClip.indexOf(oyente);
+      if (indice !== -1) {
+        this.oyentesFinClip.splice(indice, 1);
+      }
+    };
+  }
+
+  /**
    * Reproduce una de las cuatro animaciones con fundido desde la actual.
-   * Si ya se está reproduciendo, no hace nada.
+   * Si ya se está reproduciendo otro clip distinto, no hace nada.
+   * `Death01` se reinicia siempre desde el principio: debe reproducirse
+   * en CADA pérdida de vida, aunque su acción estuviera pausada en el
+   * último fotograma.
    *
    * @param clip Idle_Loop | Walk_Loop | Sprint_Loop | Death01.
    * @param fundido Duración del fundido en segundos (0 = cambio seco).
    */
   reproducir(clip: NombreClip, fundido: number = CONFIG.animacion.fusionSegundos): void {
     const siguiente = this.acciones.get(clip);
-    if (siguiente === undefined || siguiente === this.accionActual) {
+    if (siguiente === undefined) {
+      return;
+    }
+    if (siguiente === this.accionActual) {
+      if (clip === 'Death01') {
+        // Cada pérdida de vida reinicia la animación de muerte.
+        siguiente.reset();
+        siguiente.play();
+      }
       return;
     }
     const anterior = this.accionActual;
@@ -257,6 +303,8 @@ export class Personaje {
   destruir(): void {
     this.mezclador.stopAllAction();
     this.accionActual = null;
+    this.oyentesFinClip.length = 0;
+    this.nombresPorAccion.clear();
     for (const material of this.materialesPropios) {
       material.dispose();
     }

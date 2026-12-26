@@ -1,5 +1,10 @@
 import { CONFIG } from '../config';
 import type { IntencionMovimiento } from '../nucleo/movimiento';
+import { crearGeneradorAleatorio } from '../nucleo/aleatorio';
+import type { GeneradorAleatorio } from '../nucleo/aleatorio';
+
+export { crearGeneradorAleatorio };
+export type { GeneradorAleatorio };
 
 /*
  * Cerebro de un bot de Epic Survival (sesión 4, paso 5): LÓGICA PURA.
@@ -41,30 +46,12 @@ import type { IntencionMovimiento } from '../nucleo/movimiento';
  *   siempre false).
  */
 
-/** Generador aleatorio uniforme en [0, 1). */
-export type GeneradorAleatorio = () => number;
-
 /**
  * Sensor de transitabilidad que consume el cerebro: true si (x, z) es
  * tierra pisable. En el juego lo implementa la consulta geométrica de
  * `src/mundo/transitable.ts`; en pruebas se inyecta uno controlado.
  */
 export type SensorTransitable = (x: number, z: number) => boolean;
-
-/**
- * Crea un generador determinista (Mulberry32) a partir de una semilla.
- * Misma semilla -> misma secuencia de valores en [0, 1).
- */
-export function crearGeneradorAleatorio(semilla: number): GeneradorAleatorio {
-  let estado = semilla >>> 0;
-  return () => {
-    estado = (estado + 0x6d2b79f5) >>> 0;
-    let valor = estado;
-    valor = Math.imul(valor ^ (valor >>> 15), valor | 1);
-    valor ^= valor + Math.imul(valor ^ (valor >>> 7), valor | 61);
-    return ((valor ^ (valor >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Ajustes opcionales de `CerebroBot`; los ausentes salen de CONFIG.bots. */
 export interface OpcionesCerebroBot {
@@ -127,6 +114,7 @@ export class CerebroBot implements IntencionMovimiento {
   private readonly desvioMaximoReaccion: number;
 
   /** Rumbo objetivo en rad (misma convención que el yaw: avance = sin, cos). */
+  private readonly rumboInicial: number;
   private rumbo: number;
   /** Segundos que faltan para el próximo cambio periódico de rumbo. */
   private tiempoCambioRumbo: number;
@@ -172,8 +160,26 @@ export class CerebroBot implements IntencionMovimiento {
       opciones.desvioMaximoReaccion ?? CONFIG.bots.bloqueo.desvioMaximoReaccion;
 
     // Rumbo inicial aleatorio y primer cambio periódico tras el intervalo.
-    this.rumbo = normalizarAngulo(this.aleatorio() * Math.PI * 2);
+    this.rumboInicial = normalizarAngulo(this.aleatorio() * Math.PI * 2);
+    this.rumbo = this.rumboInicial;
     this.tiempoCambioRumbo = this.intervaloCambioRumbo;
+  }
+
+  /**
+   * Devuelve el cerebro al estado inicial de una partida nueva: mismo
+   * rumbo inicial, temporizador de cambio de rumbo completo y sin
+   * bloqueo ni posiciones previas heredadas. No consume el generador
+   * aleatorio; los siguientes cambios de rumbo siguen su secuencia.
+   */
+  reiniciar(): void {
+    this.rumbo = this.rumboInicial;
+    this.tiempoCambioRumbo = this.intervaloCambioRumbo;
+    this.xAnterior = null;
+    this.zAnterior = null;
+    this.tiempoBloqueado = 0;
+    this.avanzarActual = 1;
+    this.girarActual = 0;
+    this.avanzando = true;
   }
 
   /** Eje de avance: +1 adelante, 0 mientras gira en el sitio. */
