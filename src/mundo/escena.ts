@@ -4,6 +4,8 @@ import { cargarEscenario } from './escenario';
 import { añadirEntorno } from './entorno';
 import type { Escenario } from './escenario';
 import { aplicarTexturasEscenario } from './texturas';
+import { crearCorrienteRio } from './rioVisual';
+import type { CorrienteRio } from './rioVisual';
 
 /** Elementos que forman la escena inicial de Epic Survival. */
 export interface Escena {
@@ -12,6 +14,8 @@ export interface Escena {
   renderer: THREE.WebGLRenderer;
   /** Escenario GLB cargado: contiene el modelo y sus elementos. */
   escenario: Escenario;
+  /** Corriente animada del río (solo presentación). */
+  corrienteRio: CorrienteRio;
 }
 
 /**
@@ -78,9 +82,10 @@ export async function crearEscena(): Promise<Escena> {
   // La ruta se resuelve con BASE_URL para que también funcione cuando el
   // juego se publica en un subdirectorio (GitHub Pages: /epic-survival/).
   const escenario = await cargarEscenario(`${import.meta.env.BASE_URL}modelos/jungla.glb`);
-  // Texturas procedurales (tierra y corteza): hay que aplicarlas antes
-  // de añadir el modelo a la escena.
+  // Texturas procedurales (tierra y corteza) y corriente animada del
+  // río: hay que aplicarlas antes de añadir el modelo a la escena.
   aplicarTexturasEscenario(escenario);
+  const corrienteRio = crearCorrienteRio(escenario);
   scene.add(escenario.modelo);
 
   // --- Cielo: cúpula con degradado, niebla ligera y 30 nubes (paso 5) ---
@@ -101,5 +106,5 @@ export async function crearEscena(): Promise<Escena> {
   // juego (entrada.ts: botón izquierdo mantenido = avanzar, movimiento
   // horizontal = girar), así que no hay órbita, pan ni zoom manual.
 
-  return { scene, camera, renderer, escenario };
+  return { scene, camera, renderer, escenario, corrienteRio };
 }

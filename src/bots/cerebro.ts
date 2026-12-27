@@ -41,9 +41,15 @@ export type { GeneradorAleatorio };
  *   reacciona eligiendo un rumbo contrario con un pequeño desvío
  *   aleatorio; si ese rumbo tampoco es transitable, elige el más cercano
  *   que sí lo sea.
- * - No persigue ni ataca: no recibe posiciones de otros participantes ni
- *   estado de la partida. Tampoco usa el esprint (`sprintActivo` es
- *   siempre false).
+ * - Cofres: si recibe cofres disponibles en `actualizar` y hay alguno a
+ *   menos de `distanciaDeteccionCofre` (5 m), persigue el más cercano.
+ *   Se acerca hasta entrar en el radio de contacto del cofre (primer
+ *   contacto: lo abre), se retira más allá del radio con un margen y
+ *   vuelve a entrar (segundo contacto: recoge el contenido). Si el cofre
+ *   desaparece de la lista (recogido por alguien), vuelve a explorar. Si
+ *   se bloquea camino del cofre, hace un breve desvío lateral.
+ * - No persigue ni ataca a otros participantes ni usa el esprint
+ *   (`sprintActivo` es siempre false).
  */
 
 /**
@@ -52,6 +58,16 @@ export type { GeneradorAleatorio };
  * `src/mundo/transitable.ts`; en pruebas se inyecta uno controlado.
  */
 export type SensorTransitable = (x: number, z: number) => boolean;
+
+/** Cofre disponible que el cerebro puede detectar y perseguir (datos XZ). */
+export interface CofreObjetivo {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+}
+
+/** Fase de la persecución de un cofre, o `ninguna` si solo explora. */
+export type FaseCofre = 'ninguna' | 'acercarse' | 'retirarse';
 
 /** Ajustes opcionales de `CerebroBot`; los ausentes salen de CONFIG.bots. */
 export interface OpcionesCerebroBot {
@@ -81,6 +97,14 @@ export interface OpcionesCerebroBot {
   readonly tiempoReaccionBloqueo?: number;
   /** Desvío máximo al reaccionar a un bloqueo, en rad. */
   readonly desvioMaximoReaccion?: number;
+  /** Distancia máxima para detectar un cofre, en m (< 5). */
+  readonly distanciaDeteccionCofre?: number;
+  /** Radio de contacto del cofre, en m (para decidir acercarse/retirarse). */
+  readonly radioContactoCofre?: number;
+  /** Margen adicional al radio para dar el cofre por abandonado, en m. */
+  readonly margenRetiradaCofre?: number;
+  /** Duración del desvío lateral al quedar bloqueado camino del cofre, en s. */
+  readonly duracionDesvioCofre?: number;
 }
 
 /** Normaliza un ángulo a (-π, π]. */
@@ -112,6 +136,10 @@ export class CerebroBot implements IntencionMovimiento {
   private readonly velocidadMinimaBloqueo: number;
   private readonly tiempoReaccionBloqueo: number;
   private readonly desvioMaximoReaccion: number;
+  private readonly distanciaDeteccionCofre: number;
+  private readonly radioContactoCofre: number;
+  private readonly margenRetiradaCofre: number;
+  private readonly duracionDesvioCofre: number;
 
   /** Rumbo objetivo en rad (misma convención que el yaw: avance = sin, cos). */
   private readonly rumboInicial: number;
@@ -124,6 +152,12 @@ export class CerebroBot implements IntencionMovimiento {
   private zAnterior: number | null = null;
   /** Tiempo continuo que lleva pidiendo avanzar sin moverse, en s. */
   private tiempoBloqueado = 0;
+
+  /** Cofre perseguido actualmente (null si solo explora). */
+  private cofreObjetivo: CofreObjetivo | null = null;
+  private faseCofre: FaseCofre = 'ninguna';
+  /** Tiempo restante de un desvío lateral por bloqueo camino del cofre, en s. */
+  private tiempoDesvioCofre = 0;
 
   /** Ejes que lee `ControladorMovimiento`. */
   private avanzarActual = 1;
@@ -158,6 +192,14 @@ export class CerebroBot implements IntencionMovimiento {
       opciones.tiempoReaccionBloqueo ?? CONFIG.bots.bloqueo.tiempoReaccion;
     this.desvioMaximoReaccion =
       opciones.desvioMaximoReaccion ?? CONFIG.bots.bloqueo.desvioMaximoReaccion;
+    this.distanciaDeteccionCofre =
+      opciones.distanciaDeteccionCofre ?? CONFIG.bots.cofres.distanciaDeteccion;
+    this.radioContactoCofre =
+      opciones.radioContactoCofre ?? CONFIG.cofres.radioContacto;
+    this.margenRetiradaCofre =
+      opciones.margenRetiradaCofre ?? CONFIG.bots.cofres.margenRetirada;
+    this.duracionDesvioCofre =
+      opciones.duracionDesvioCofre ?? CONFIG.bots.cofres.duracionDesvio;
 
     // Rumbo inicial aleatorio y primer cambio periódico tras el intervalo.
     this.rumboInicial = normalizarAngulo(this.aleatorio() * Math.PI * 2);
@@ -177,9 +219,21 @@ export class CerebroBot implements IntencionMovimiento {
     this.xAnterior = null;
     this.zAnterior = null;
     this.tiempoBloqueado = 0;
+    this.olvidarObjetivoCofre();
     this.avanzarActual = 1;
     this.girarActual = 0;
     this.avanzando = true;
+  }
+
+  /**
+   * Olvida el cofre perseguido y vuelve a la exploración. Útil al
+   * reaparecer tras una muerte: el objetivo anterior puede quedar lejos
+   * y solo debe retomarse si sigue dentro de la distancia de detección.
+   */
+  olvidarObjetivoCofre(): void {
+    this.cofreObjetivo = null;
+    this.faseCofre = 'ninguna';
+    this.tiempoDesvioCofre = 0;
   }
 
   /** Eje de avance: +1 adelante, 0 mientras gira en el sitio. */
@@ -200,6 +254,16 @@ export class CerebroBot implements IntencionMovimiento {
   /** Rumbo objetivo actual, en rad (útil para depuración y pruebas). */
   get rumboObjetivo(): number {
     return this.rumbo;
+  }
+
+  /** Cofre perseguido actualmente, o null si está explorando. */
+  get objetivoCofre(): CofreObjetivo | null {
+    return this.cofreObjetivo === null ? null : { ...this.cofreObjetivo };
+  }
+
+  /** Fase actual de la persecución de cofres. */
+  get faseCofreActual(): FaseCofre {
+    return this.faseCofre;
   }
 
   /**
@@ -243,14 +307,113 @@ export class CerebroBot implements IntencionMovimiento {
   }
 
   /**
+   * Conserva el cofre perseguido si sigue disponible o detecta el más
+   * cercano a menos de `distanciaDeteccionCofre` (5 m por defecto).
+   */
+  private actualizarObjetivoCofre(
+    x: number,
+    z: number,
+    cofres: readonly CofreObjetivo[],
+  ): void {
+    const actual = this.cofreObjetivo;
+    if (actual !== null) {
+      const vigente = cofres.find((cofre) => cofre.id === actual.id);
+      if (vigente !== undefined) {
+        this.cofreObjetivo = { id: vigente.id, x: vigente.x, z: vigente.z };
+        return;
+      }
+      this.olvidarObjetivoCofre();
+    }
+
+    let mejor: CofreObjetivo | null = null;
+    let mejorDistancia = this.distanciaDeteccionCofre;
+    for (const cofre of cofres) {
+      const distancia = Math.hypot(cofre.x - x, cofre.z - z);
+      if (distancia < mejorDistancia) {
+        mejorDistancia = distancia;
+        mejor = cofre;
+      }
+    }
+    if (mejor !== null) {
+      this.cofreObjetivo = { id: mejor.id, x: mejor.x, z: mejor.z };
+      this.faseCofre = 'acercarse';
+      this.tiempoDesvioCofre = 0;
+    }
+  }
+
+  /**
+   * Dirige el rumbo hacia el cofre (fase `acercarse`) o en sentido
+   * contrario (fase `retirarse`, tras el primer contacto) respetando
+   * siempre la transitabilidad. Si se bloquea, hace un desvío lateral
+   * temporal antes de volver a apuntar al cofre.
+   */
+  private perseguirCofre(
+    paso: number,
+    x: number,
+    z: number,
+    bloqueado: boolean,
+  ): void {
+    const objetivo = this.cofreObjetivo;
+    if (objetivo === null) {
+      return;
+    }
+    const dx = objetivo.x - x;
+    const dz = objetivo.z - z;
+    const distancia = Math.hypot(dx, dz);
+    const radio = this.radioContactoCofre;
+    if (this.faseCofre === 'acercarse' && distancia <= radio) {
+      // Primer contacto: el cofre se ha abierto; hay que salir y volver.
+      this.faseCofre = 'retirarse';
+      this.tiempoDesvioCofre = 0;
+      this.tiempoBloqueado = 0;
+    } else if (
+      this.faseCofre === 'retirarse' &&
+      distancia >= radio + this.margenRetiradaCofre
+    ) {
+      // Ya se ha salido del radio: se puede volver a entrar para recoger.
+      this.faseCofre = 'acercarse';
+      this.tiempoDesvioCofre = 0;
+      this.tiempoBloqueado = 0;
+    }
+
+    const rumboDeseado =
+      this.faseCofre === 'retirarse'
+        ? normalizarAngulo(Math.atan2(-dx, -dz))
+        : normalizarAngulo(Math.atan2(dx, dz));
+
+    if (bloqueado) {
+      const signo = this.aleatorio() < 0.5 ? 1 : -1;
+      const desvio = normalizarAngulo(rumboDeseado + (signo * Math.PI) / 2);
+      this.rumbo = this.elegirRumboTransitable(x, z, desvio);
+      this.tiempoDesvioCofre = this.duracionDesvioCofre;
+      return;
+    }
+    if (this.tiempoDesvioCofre > 0) {
+      this.tiempoDesvioCofre = Math.max(0, this.tiempoDesvioCofre - paso);
+      if (!this.esRumboTransitable(x, z, this.rumbo)) {
+        this.rumbo = this.elegirRumboTransitable(x, z, this.rumbo);
+      }
+      return;
+    }
+    this.rumbo = this.elegirRumboTransitable(x, z, rumboDeseado);
+  }
+
+  /**
    * Avanza un paso de lógica del cerebro y actualiza la intención.
    *
    * @param paso Segundos transcurridos (1/60 en el bucle).
    * @param x Posición X real del personaje (pies).
    * @param z Posición Z real del personaje (pies).
    * @param orientacion Orientación actual del personaje (yaw en rad).
+   * @param cofres Cofres disponibles en la partida (los recogidos no se incluyen).
    */
-  actualizar(paso: number, x: number, z: number, orientacion: number): void {
+  actualizar(
+    paso: number,
+    x: number,
+    z: number,
+    orientacion: number,
+    cofres: readonly CofreObjetivo[] = [],
+  ): void {
     if (!(paso > 0)) {
       return;
     }
@@ -273,28 +436,37 @@ export class CerebroBot implements IntencionMovimiento {
     this.xAnterior = x;
     this.zAnterior = z;
 
-    // --- 2. Cambio periódico de rumbo (exploración aleatoria) ---
-    this.tiempoCambioRumbo -= paso;
-    if (this.tiempoCambioRumbo <= 0) {
-      const desvio = (this.aleatorio() * 2 - 1) * this.giroMaximoCambio;
-      const candidato = normalizarAngulo(this.rumbo + desvio);
-      this.rumbo = this.elegirRumboTransitable(x, z, candidato);
-      this.tiempoCambioRumbo += this.intervaloCambioRumbo;
-    }
+    // --- 2-4. Cofre perseguido o exploración aleatoria ---
+    this.actualizarObjetivoCofre(x, z, cofres);
+    if (this.cofreObjetivo !== null) {
+      // Persecución de cofre: el rumbo se recalcula hacia el objetivo
+      // (o en sentido contrario al retirarse) y se detiene el ciclo de
+      // cambios aleatorios de exploración mientras dure.
+      this.perseguirCofre(paso, x, z, bloqueado);
+    } else {
+      // Cambio periódico de rumbo (exploración aleatoria)
+      this.tiempoCambioRumbo -= paso;
+      if (this.tiempoCambioRumbo <= 0) {
+        const desvio = (this.aleatorio() * 2 - 1) * this.giroMaximoCambio;
+        const candidato = normalizarAngulo(this.rumbo + desvio);
+        this.rumbo = this.elegirRumboTransitable(x, z, candidato);
+        this.tiempoCambioRumbo += this.intervaloCambioRumbo;
+      }
 
-    // --- 3. Reacción a bloqueo: rumbo contrario (o el seguro más cercano) ---
-    if (bloqueado) {
-      const desvio = (this.aleatorio() * 2 - 1) * this.desvioMaximoReaccion;
-      const preferido = normalizarAngulo(orientacion + Math.PI + desvio);
-      this.rumbo = this.elegirRumboTransitable(x, z, preferido);
-      // El próximo cambio periódico vuelve a esperar el intervalo completo.
-      this.tiempoCambioRumbo = this.intervaloCambioRumbo;
-    }
+      // Reacción a bloqueo: rumbo contrario (o el seguro más cercano)
+      if (bloqueado) {
+        const desvio = (this.aleatorio() * 2 - 1) * this.desvioMaximoReaccion;
+        const preferido = normalizarAngulo(orientacion + Math.PI + desvio);
+        this.rumbo = this.elegirRumboTransitable(x, z, preferido);
+        // El próximo cambio periódico vuelve a esperar el intervalo completo.
+        this.tiempoCambioRumbo = this.intervaloCambioRumbo;
+      }
 
-    // --- 4. Borde del terreno / agua: rodear hacia un rumbo transitable ---
-    if (!this.esRumboTransitable(x, z, this.rumbo)) {
-      this.rumbo = this.elegirRumboTransitable(x, z, this.rumbo);
-      this.tiempoCambioRumbo = this.intervaloCambioRumbo;
+      // Borde del terreno / agua: rodear hacia un rumbo transitable
+      if (!this.esRumboTransitable(x, z, this.rumbo)) {
+        this.rumbo = this.elegirRumboTransitable(x, z, this.rumbo);
+        this.tiempoCambioRumbo = this.intervaloCambioRumbo;
+      }
     }
 
     // --- 5. Traducir rumbo a intención (avanzar / girar) ---

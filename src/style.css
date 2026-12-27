@@ -49,6 +49,10 @@ body {
   -webkit-user-select: none;
 }
 
+.hud[hidden] {
+  display: none;
+}
+
 .hud,
 .hud * {
   pointer-events: none;
@@ -444,6 +448,200 @@ body {
   transform: translateY(1px);
 }
 
+/*
+ * Pantalla inicial (src/ui/pantallaInicial.ts): capa superpuesta al
+ * lienzo antes de iniciar la partida o tras «Salir». Permanece oculta
+ * (display: none) mientras se juega.
+ */
+.inicio {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 42%, rgba(20, 36, 21, 0.72), rgba(4, 7, 4, 0.92));
+  color: #eef3df;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.inicio[hidden],
+.inicio [hidden] {
+  display: none;
+}
+
+.inicio__panel {
+  width: min(100%, 440px);
+  padding: 28px 28px 26px;
+  border: 1px solid rgba(247, 203, 97, 0.65);
+  border-radius: 16px;
+  background:
+    linear-gradient(155deg, rgba(38, 50, 32, 0.97), rgba(14, 20, 14, 0.97));
+  box-shadow:
+    0 0 0 1px rgba(247, 203, 97, 0.16),
+    0 18px 48px rgba(0, 0, 0, 0.62),
+    0 0 32px rgba(247, 203, 97, 0.12);
+  text-align: center;
+}
+
+.inicio__titulo {
+  margin: 0 0 10px;
+  color: #fff3cf;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+.inicio__mensaje {
+  margin: 0 0 20px;
+  color: rgba(226, 236, 204, 0.86);
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.inicio__boton {
+  display: inline-block;
+  min-width: 190px;
+  padding: 11px 24px;
+  border: 1px solid #ffe49a;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f7d374, #d9a43a);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(247, 203, 97, 0.22);
+  color: #2a210d;
+  font: inherit;
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.inicio__boton:hover {
+  background: linear-gradient(180deg, #ffe28f, #e2ae44);
+}
+
+.inicio__boton:focus-visible {
+  outline: 2px solid #fff6d9;
+  outline-offset: 3px;
+}
+
+.inicio__boton:active {
+  transform: translateY(1px);
+}
+
+/*
+ * Pantalla de muerte (src/ui/pantallaMuerte.ts): aviso «HAS MUERTO»
+ * tras agotar las vidas, con «Seguir como observador» y «Salir». Queda
+ * por debajo de la pantalla de resultados (z-index 950).
+ */
+.muerte {
+  position: fixed;
+  inset: 0;
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 42%, rgba(72, 16, 12, 0.64), rgba(8, 4, 4, 0.9));
+  color: #f4e8e2;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.muerte[hidden],
+.muerte [hidden] {
+  display: none;
+}
+
+.muerte__panel {
+  width: min(100%, 440px);
+  padding: 26px 26px 24px;
+  border: 1px solid rgba(230, 120, 100, 0.68);
+  border-radius: 16px;
+  background:
+    linear-gradient(155deg, rgba(54, 27, 23, 0.97), rgba(18, 13, 13, 0.97));
+  box-shadow:
+    0 0 0 1px rgba(230, 120, 100, 0.16),
+    0 18px 48px rgba(0, 0, 0, 0.64),
+    0 0 30px rgba(190, 66, 48, 0.16);
+  text-align: center;
+}
+
+.muerte__titulo {
+  margin: 0 0 10px;
+  color: #ffd9cd;
+  font-size: 1.85rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  line-height: 1.1;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+.muerte__mensaje {
+  margin: 0 0 18px;
+  color: rgba(240, 214, 204, 0.88);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.muerte__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.muerte__boton {
+  min-width: 178px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.muerte__boton--observador {
+  border: 1px solid #ffe49a;
+  background: linear-gradient(180deg, #f7d374, #d9a43a);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(247, 203, 97, 0.22);
+  color: #2a210d;
+}
+
+.muerte__boton--observador:hover {
+  background: linear-gradient(180deg, #ffe28f, #e2ae44);
+}
+
+.muerte__boton--salir {
+  border: 1px solid rgba(255, 196, 180, 0.62);
+  background: linear-gradient(180deg, rgba(98, 38, 30, 0.94), rgba(56, 20, 17, 0.96));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #ffe6dd;
+}
+
+.muerte__boton--salir:hover {
+  background: linear-gradient(180deg, rgba(120, 48, 38, 0.96), rgba(72, 26, 21, 0.98));
+}
+
+.muerte__boton:focus-visible {
+  outline: 2px solid #fff6d9;
+  outline-offset: 3px;
+}
+
+.muerte__boton:active {
+  transform: translateY(1px);
+}
+
 @media (max-width: 640px) {
   .hud {
     top: 42px;
@@ -465,5 +663,13 @@ body {
 
   .hud-inventario {
     padding: 5px 7px 7px;
+  }
+
+  .muerte__acciones {
+    flex-direction: column;
+  }
+
+  .muerte__boton {
+    width: 100%;
   }
 }

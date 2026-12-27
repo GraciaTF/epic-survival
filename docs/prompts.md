@@ -1525,3 +1525,40 @@ Primero analiza cómo están conectadas actualmente la cámara en tercera person
 Añade las pruebas necesarias y verifica `npm test` y `npm run build`.
 
 No modifiques `docs/`, no hagas commits ni pushes.
+
+### ** Otros prompts de la sesión **
+Implementa los siguientes arreglos en Epic Survival:
+
+1. **Recogida de objetos por bots:** detectan cofres a menos de 5 metros, se acercan, los abren y recogen su contenido, respetando el funcionamiento actual de los cofres. Los objetos pasan a su inventario privado.
+
+2. **Pantalla de muerte del jugador:** al perder las tres vidas, mostrar un cartel «HAS MUERTO» con dos opciones:
+   - «Seguir como observador»: permanecer en la partida sin controlar al personaje.
+   - «Salir»: volver a una pantalla inicial con un botón «Jugar partida» que permita iniciar una partida nueva desde cero.
+   No alterar la partida de los demás participantes.
+
+3. **Ampliar los tiempos de los peligros:**
+   - Preavisos: comenzar en 4 segundos y reducir progresivamente 0,5 segundos por aparición hasta un mínimo de 0,5 segundos.
+   - Intervalos entre eventos: comenzar en 14–18 segundos y reducir progresivamente los rangos (12–16, 10–14, 8–12...), manteniendo el mínimo establecido en la configuración actual.
+
+Analiza la arquitectura existente antes de modificarla. Añade las pruebas necesarias y verifica `npm test` y `npm run build`.
+
+No modifiques `docs/`, no hagas commits ni pushes.
+
+//Jugando, detecto que hay una parte del río en la que puedes entrar y no mueres:
+Corrige el peligro del río en Epic Survival.
+
+Actualmente hay tramos del río en los que el jugador puede entrar sin perder una vida. Analiza la geometría completa del río, su detección y la integración con las reglas de daño para localizar y corregir el problema.
+
+Asegúrate de que:
+- Cualquier entrada en el cauce del río provoque la pérdida de una vida, independientemente del tramo.
+- La detección funcione correctamente también con los bots.
+- Cruzar el puente sobre el río no provoque daño.
+- Da al río un aspecto más peligroso, con corriente o algo así.
+- El daño se active una sola vez por entrada y participante, respetando la histéresis actual.
+- El salvavidas siga protegiendo del río según las reglas existentes.
+- El mar continúe sin causar daño.
+- Cuando el puente cae, si hay algún personaje encima, cae al río y pierde una vida, o sea, muere, y reaparece en el punto inicial.
+
+Añade pruebas que cubran distintos tramos del río y verifica `npm test` y `npm run build`.
+
+No modifiques `docs/`, no hagas commits ni pushes.

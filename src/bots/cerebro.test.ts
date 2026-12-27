@@ -389,6 +389,128 @@ describe('CerebroBot: límites del terreno y agua', () => {
   });
 });
 
+describe('CerebroBot: cofres', () => {
+  it('detecta el cofre más cercano solo a menos de 5 m y se orienta hacia él', () => {
+    // Rumbo inicial +X (π/2): de frente hacia los cofres en +X.
+    const cerebro = new CerebroBot({
+      aleatorio: generadorFijo([0.25]),
+      esTransitable: () => true,
+      intervaloCambioRumbo: 1000,
+      tiempoReaccionBloqueo: 1000,
+    });
+
+    // Exactamente a 5 m no se detecta: el límite es estrictamente menor.
+    cerebro.actualizar(PASO, 0, 0, Math.PI / 2, [{ id: 'limite', x: 5, z: 0 }]);
+    expect(cerebro.objetivoCofre).toBeNull();
+    expect(cerebro.faseCofreActual).toBe('ninguna');
+
+    // Con varios a menos de 5 m elige el más cercano.
+    cerebro.actualizar(PASO, 0, 0, Math.PI / 2, [
+      { id: 'limite', x: 5, z: 0 },
+      { id: 'medio', x: 4, z: 0 },
+      { id: 'cerca', x: 3, z: 0 },
+    ]);
+    expect(cerebro.objetivoCofre).toEqual({ id: 'cerca', x: 3, z: 0 });
+    expect(cerebro.faseCofreActual).toBe('acercarse');
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+    expect(cerebro.avanzar).toBe(1);
+    expect(cerebro.girar).toBe(0);
+  });
+
+  it('se acerca, se retira al entrar en el radio y vuelve a acercarse al salir con margen', () => {
+    const cofre = { id: 'casco', x: 0, z: 0 };
+    const cerebro = new CerebroBot({
+      aleatorio: generadorFijo([0.5]), // rumbo inicial π (-Z), hacia el cofre
+      esTransitable: () => true,
+      intervaloCambioRumbo: 1000,
+      tiempoReaccionBloqueo: 1000,
+    });
+
+    cerebro.actualizar(PASO, 0, 3, Math.PI, [cofre]);
+    expect(cerebro.objetivoCofre).toEqual(cofre);
+    expect(cerebro.faseCofreActual).toBe('acercarse');
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI, 10);
+
+    // Entrar en el radio de contacto (1,1 m) cambia a retirarse.
+    cerebro.actualizar(PASO, 0, 1.05, Math.PI, [cofre]);
+    expect(cerebro.faseCofreActual).toBe('retirarse');
+    // El rumbo de retirada apunta en sentido contrario al cofre (+Z = 0).
+    expect(cerebro.rumboObjetivo).toBeCloseTo(0, 10);
+
+    // Mientras no se supera radio + margen (1,5 m) sigue retirándose.
+    cerebro.actualizar(PASO, 0, 1.45, 0, [cofre]);
+    expect(cerebro.faseCofreActual).toBe('retirarse');
+    expect(cerebro.rumboObjetivo).toBeCloseTo(0, 10);
+
+    // Al alcanzar 1,5 m vuelve a acercarse (nuevo contacto al reentrar).
+    cerebro.actualizar(PASO, 0, 1.5, 0, [cofre]);
+    expect(cerebro.faseCofreActual).toBe('acercarse');
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI, 10);
+    expect(cerebro.objetivoCofre).toEqual(cofre);
+  });
+
+  it('olvida el cofre si deja de estar disponible y al reaparecer', () => {
+    const cofre = { id: 'botas', x: 2, z: 0 };
+    const cerebro = new CerebroBot({
+      aleatorio: generadorFijo([0.25]),
+      esTransitable: () => true,
+      intervaloCambioRumbo: 1000,
+      tiempoReaccionBloqueo: 1000,
+    });
+
+    cerebro.actualizar(PASO, 0, 0, Math.PI / 2, [cofre]);
+    expect(cerebro.objetivoCofre).toEqual(cofre);
+    expect(cerebro.faseCofreActual).toBe('acercarse');
+
+    // Recogido por otro participante: la lista ya no lo contiene.
+    cerebro.actualizar(PASO, 0.03, 0, Math.PI / 2, []);
+    expect(cerebro.objetivoCofre).toBeNull();
+    expect(cerebro.faseCofreActual).toBe('ninguna');
+
+    // Vuelve a detectarlo y después lo olvida explícitamente (reaparición).
+    cerebro.actualizar(PASO, 0.06, 0, Math.PI / 2, [cofre]);
+    expect(cerebro.objetivoCofre).toEqual(cofre);
+    cerebro.olvidarObjetivoCofre();
+    expect(cerebro.objetivoCofre).toBeNull();
+    expect(cerebro.faseCofreActual).toBe('ninguna');
+  });
+
+  it('hace un desvío lateral si se bloquea camino del cofre y luego retoma el rumbo', () => {
+    const cofre = { id: 'salvavidas', x: 3, z: 0 };
+    const cerebro = new CerebroBot({
+      aleatorio: generadorFijo([0.25, 0.25]),
+      esTransitable: () => true,
+      intervaloCambioRumbo: 1000,
+      tiempoReaccionBloqueo: 0.2,
+      velocidadMinimaBloqueo: 0.2,
+      desvioMaximoReaccion: 0,
+      duracionDesvioCofre: 0.3,
+    });
+
+    // Primer paso: fija posición previa y apunta directamente al cofre.
+    cerebro.actualizar(0.2, 0, 0, Math.PI / 2, [cofre]);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI / 2, 10);
+
+    // Quieto durante 0,2 s: bloqueado, elige un desvío perpendicular.
+    cerebro.actualizar(0.2, 0, 0, Math.PI / 2, [cofre]);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI, 10);
+
+    // Durante la duración del desvío mantiene el rumbo lateral aunque se mueva
+    // (0,3 m/s, por encima del umbral de bloqueo de 0,2 m/s).
+    cerebro.actualizar(0.1, 0, -0.03, Math.PI / 2, [cofre]);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI, 10);
+    cerebro.actualizar(0.1, 0, -0.06, Math.PI / 2, [cofre]);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI, 10);
+    cerebro.actualizar(0.1, 0, -0.09, Math.PI / 2, [cofre]);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(Math.PI, 10);
+
+    // Agotado el desvío vuelve a apuntar al cofre.
+    cerebro.actualizar(0.1, 0, -0.12, Math.PI, [cofre]);
+    const directo = Math.atan2(cofre.x - 0, cofre.z - -0.12);
+    expect(cerebro.rumboObjetivo).toBeCloseTo(directo, 6);
+  });
+});
+
 describe('CerebroBot: reinicio para una partida nueva', () => {
   it('vuelve al rumbo inicial, reinicia su temporizador y no consume azar', () => {
     const consumos: number[] = [];

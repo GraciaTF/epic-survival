@@ -6,7 +6,7 @@ import type { Escenario } from './escenario';
  *
  * Responde "¿cuál es la altura de la lámina del río en (x, z)?" usando
  * SOLO la geometría del escenario con tipo `'rio'` (la malla
- * `agua_rio`, 112 triángulos en el GLB actual). No incluye el mar
+ * `agua_rio`, 122 triángulos en el GLB actual). No incluye el mar
  * (`tipo 'agua'`): así en el océano la consulta devuelve `null` y el
  * peligro de río no se dispara fuera del cauce.
  *

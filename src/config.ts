@@ -319,6 +319,26 @@ export const CONFIG = {
       /** Desvío aleatorio máximo respecto al rumbo contrario, en rad (±60°). */
       desvioMaximoReaccion: Math.PI / 3,
     },
+    /**
+     * Búsqueda y recogida de cofres por los bots: detectan un cofre
+     * disponible a menos de la distancia indicada, se acercan hasta el
+     * radio de contacto, se retiran y vuelven a entrar para respetar la
+     * mecánica de apertura y segundo contacto.
+     */
+    cofres: {
+      /** Distancia horizontal máxima de detección, en m (se detecta a < 5). */
+      distanciaDeteccion: 5,
+      /**
+       * Margen adicional más allá del radio de contacto para considerar
+       * que el bot ha salido del cofre antes de volver a entrar, en m.
+       */
+      margenRetirada: 0.4,
+      /**
+       * Duración del desvío lateral cuando el bot queda bloqueado camino
+       * del cofre, en s.
+       */
+      duracionDesvio: 0.6,
+    },
   },
 
   /**
@@ -494,18 +514,18 @@ export const CONFIG = {
   peligros: {
     /** Peligros del mínimo jugable; se eligen equiprobablemente. */
     tipos: ['terremoto', 'tsunami', 'serpiente'] as const,
-    /** Aviso previo de la PRIMERA aparición de cualquier peligro, en s (2). */
-    avisoInicial: 2,
+    /** Aviso previo de la PRIMERA aparición de cualquier peligro, en s (4). */
+    avisoInicial: 4,
     /** Aviso mínimo cuando los fenómenos ya se han repetido, en s (0,5). */
     avisoMinimo: 0.5,
-    /** Reducción del aviso por cada aparición adicional, en s (0,3). */
-    reduccionAviso: 0.3,
+    /** Reducción del aviso por cada aparición adicional, en s (0,5). */
+    reduccionAviso: 0.5,
     /**
-     * Horquilla de espera hasta la primera aparición, en s (10–15). La
-     * segunda aparición usa 8–13 y la tercera 6–11 al restar cada vez
-     * `reduccionIntervalo` a ambos extremos.
+     * Horquilla de espera hasta la primera aparición, en s (14–18). La
+     * segunda aparición usa 12–16, la tercera 10–14, la cuarta 8–12… al
+     * restar cada vez `reduccionIntervalo` a ambos extremos.
      */
-    intervaloInicial: { min: 10, max: 15 },
+    intervaloInicial: { min: 14, max: 18 },
     /** Reducción de ambos extremos de la horquilla por aparición, en s (2). */
     reduccionIntervalo: 2,
     /**

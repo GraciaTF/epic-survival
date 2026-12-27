@@ -39,7 +39,7 @@ import { SONDAS_PUENTE } from './suelo';
  * paso de lógica sería caro. Las mallas de terreno y puente se indexan
  * una sola vez en celdas XZ de 2 m; cada consulta solo recorre los
  * triángulos de su celda (unos pocos). El agua se consulta linealmente
- * sobre sus 124 triángulos (12 del mar + 112 del río): es barato y evita
+ * sobre sus 134 triángulos (12 del mar + 122 del río): es barato y evita
  * meter los triángulos enormes del plano del mar en miles de celdas.
  *
  * Los vértices se transforman al espacio del mundo con `matrixWorld`
@@ -256,7 +256,7 @@ export function crearConsultaTransitable(escenario: Escenario): ConsultaTransita
 
   const indiceTerreno = crearIndice(extraerTriangulos(recolectarMallas(escenario, 'terreno')));
   const indicePuente = crearIndice(extraerTriangulos(recolectarMallas(escenario, 'puente')));
-  // El agua la forman el mar y el río: se consulta linealmente (124
+  // El agua la forman el mar y el río: se consulta linealmente (134
   // triángulos, con 12 enormes en el plano del mar que no conviene
   // indexar en miles de celdas). Ambos tipos bloquean el paso a los
   // bots, aunque solo el río active después el peligro de caída.

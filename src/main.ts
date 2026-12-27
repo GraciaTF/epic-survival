@@ -20,8 +20,11 @@ import { actualizarPartida, crearPartida } from './reglas/partida';
 import type { EstadoPartida, IdParticipante, Protector, Suceso } from './reglas/partida';
 import type { Coordenadas } from './jugador/control';
 import { Bot } from './bots/bot';
+import type { CofreObjetivo } from './bots/cerebro';
 import { crearHud } from './ui/hud';
 import { crearPantallaResultado } from './ui/pantallaResultado';
+import { crearPantallaInicial } from './ui/pantallaInicial';
+import { crearPantallaMuerte } from './ui/pantallaMuerte';
 import { Cofre } from './objetos/cofre';
 import type { ParticipantePosicion } from './objetos/contacto';
 import { sincronizarEsprintParticipantes } from './objetos/botas';
@@ -243,6 +246,13 @@ const cicloJugador = new CicloVida({
   reubicar: (posicion) => {
     movimiento.reubicar(posicion);
   },
+  alQuedarEliminado: () => {
+    // El jugador local ha agotado sus vidas tras Death01: se limpia su
+    // entrada y se muestra «HAS MUERTO» sin tocar la partida de los
+    // demás (los bots siguen jugando mientras se decide observador/salir).
+    entrada.reiniciar();
+    pantallaMuerte.mostrar(partida);
+  },
 });
 personaje.alTerminarClip((clip) => cicloJugador.notificarClipTerminado(clip));
 
@@ -382,6 +392,9 @@ const hud = crearHud({
   nombres: nombresParticipantes,
 });
 hud.actualizar(partida);
+// Al arrancar se muestra la pantalla inicial: el marcador queda oculto
+// hasta pulsar «Jugar partida».
+hud.elemento.hidden = true;
 
 // --- Pantalla de resultados y reinicio de partida ---
 // Se monta una vez y permanece oculta mientras se juega. Al finalizar se
@@ -397,6 +410,51 @@ const pantallaResultado = crearPantallaResultado({
   },
 });
 
+// --- Pantallas inicial y de muerte ---
+// Al arrancar la aplicación el bucle de lógica está en pausa y solo se ve
+// la pantalla inicial con «Jugar partida». En partida, si el jugador
+// agota sus vidas y termina Death01, aparece «HAS MUERTO» con «Seguir como
+// observador» (oculta el aviso y la partida de los bots continúa) y
+// «Salir» (vuelve a la pantalla inicial para empezar de cero).
+let enPantallaInicial = true;
+
+const pantallaInicial = crearPantallaInicial({
+  alJugar: () => {
+    reiniciarPartida();
+  },
+});
+
+const pantallaMuerte = crearPantallaMuerte({
+  idJugador: ID_JUGADOR,
+  alSeguirComoObservador: () => {
+    // Observador: sin control del personaje (ya eliminado), se limpia la
+    // entrada acumulada en el diálogo y se deja correr la partida.
+    entrada.reiniciar();
+    pantallaMuerte.ocultar();
+  },
+  alSalir: () => {
+    volverAPantallaInicial();
+  },
+});
+
+pantallaInicial.mostrar();
+
+/**
+ * Pulsa «Salir» en la pantalla de muerte: oculta los avisos y el HUD,
+ * limpia la entrada, pausa la lógica y vuelve a la pantalla inicial.
+ * «Jugar partida» llamará a `reiniciarPartida()` para una partida nueva
+ * desde cero.
+ */
+function volverAPantallaInicial(): void {
+  enPantallaInicial = true;
+  pantallaMuerte.ocultar();
+  pantallaResultado.ocultar();
+  hud.elemento.hidden = true;
+  entrada.reiniciar();
+  movimiento.detener();
+  pantallaInicial.mostrar();
+}
+
 /**
  * Reinicia la partida desde cero reutilizando los sistemas ya creados:
  * reglas nuevas, entrada limpia, jugador y bots en sus apariciones,
@@ -404,6 +462,7 @@ const pantallaResultado = crearPantallaResultado({
  * restablecida y un paso físico para refrescar el índice de Rapier.
  */
 function reiniciarPartida(): void {
+  enPantallaInicial = false;
   partida = crearPartida({
     participantes: [{ id: ID_JUGADOR, tipo: 'humano' }],
   });
@@ -448,18 +507,23 @@ function reiniciarPartida(): void {
   fisica.mundo.step();
   camara.reiniciar();
 
-  // Esprint (espera de 5 s sin botas), HUD y pantalla de resultados.
+  // Esprint (espera de 5 s sin botas), HUD y pantallas superpuestas: la
+  // partida nueva se juega con el marcador visible y sin avisos previos.
   sincronizarEsprint(partida);
   hud.actualizar(partida);
+  hud.elemento.hidden = false;
+  pantallaInicial.ocultar();
+  pantallaMuerte.ocultar();
   pantallaResultado.ocultar();
 }
 
 const juego: Juego = {
   actualizar(paso) {
-    // Partida finalizada: la lógica queda congelada. No se mueven los
-    // personajes, no avanzan peligros, no hay daños ni interacciones
-    // nuevas; `dibujar` sigue animando lo que ya estaba en curso.
-    if (partida.fase === 'finalizada') {
+    // Pantalla inicial o partida finalizada: la lógica queda congelada. No
+    // se mueven los personajes, no avanzan peligros, no hay daños ni
+    // interacciones nuevas; `dibujar` sigue animando lo que ya estaba en
+    // curso.
+    if (enPantallaInicial || partida.fase === 'finalizada') {
       return;
     }
 
@@ -468,8 +532,11 @@ const juego: Juego = {
     // movimiento los lean. La cámara se actualiza DESPUÉS de la
     // entrada y ANTES del movimiento: produce la orientación de la
     // que depende el desplazamiento (paso fijo, en sincronía con el
-    // personaje).
-    entrada.actualizar(paso);
+    // personaje). Con la pantalla de muerte abierta, la partida sigue
+    // para los bots pero la entrada local no avanza cámara ni control.
+    if (pantallaMuerte.elemento.hidden) {
+      entrada.actualizar(paso);
+    }
     // Fin pendiente de Death01: si toca reaparecer, la nueva posición
     // queda aplicada antes de que la cámara y el movimiento la lean.
     const finDeMuerteJugador = cicloJugador.actualizar();
@@ -483,9 +550,20 @@ const juego: Juego = {
       movimiento.actualizar(paso);
     }
     // Los bots comparten el controlador de movimiento y aplican su
-    // intención a su propia cápsula antes del único paso físico.
+    // intención a su propia cápsula antes del único paso físico. Reciben
+    // los cofres todavía disponibles (aún no recogidos) para detectarlos
+    // a menos de 5 m, abrirlos y recoger su contenido respetando el
+    // doble contacto.
+    const cofresDisponibles: CofreObjetivo[] = [];
+    for (const { cofre } of cofres) {
+      if (!cofre.disponible) {
+        continue;
+      }
+      const { x, z } = cofre.ubicacion;
+      cofresDisponibles.push({ id: cofre.contenido, x, z });
+    }
     for (const bot of bots) {
-      bot.actualizar(paso);
+      bot.actualizar(paso, cofresDisponibles);
     }
     // El mundo físico avanza UNA vez por paso fijo, DESPUÉS del
     // movimiento: cada controlador ya pidió su nueva posición
@@ -624,6 +702,9 @@ const juego: Juego = {
       } else if (peligroEnAvisoTrasPaso === 'serpiente') {
         vistaSerpiente.detenerAviso();
       }
+      // Si el diálogo de muerte seguía abierto (observador sin pulsar),
+      // se oculta antes de presentar los resultados finales.
+      pantallaMuerte.ocultar();
       pantallaResultado.mostrar(partida);
     }
 
@@ -665,6 +746,7 @@ const juego: Juego = {
     }
   },
   dibujar(dt) {
+    escena.corrienteRio.actualizar(dt); // Corriente del río (solo visual)
     personaje.actualizar(dt); // AnimationMixer: una vez por fotograma
     for (const bot of bots) {
       bot.actualizarAnimacion(dt);

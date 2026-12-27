@@ -10,7 +10,7 @@ import { Esprint } from '../nucleo/esprint';
 import { CicloVida } from '../personajes/cicloVida';
 import type { EstadoCicloVida } from '../personajes/cicloVida';
 import { CerebroBot, crearGeneradorAleatorio } from './cerebro';
-import type { SensorTransitable } from './cerebro';
+import type { CofreObjetivo, SensorTransitable } from './cerebro';
 
 /*
  * Adaptador entre el cerebro, el personaje y el controlador físico de un
@@ -276,8 +276,9 @@ export class Bot {
    * llamarse antes de `fisica.mundo.step()`.
    *
    * @param paso Segundos del paso fijo (1/60 en el bucle).
+   * @param cofres Cofres disponibles que el cerebro puede detectar y abrir/recoger.
    */
-  actualizar(paso: number): void {
+  actualizar(paso: number, cofres: readonly CofreObjetivo[] = []): void {
     this.esprint.actualizar(paso);
     const finDeMuerte = this.cicloVida.actualizar();
     if (this.cicloVida.bloqueado) {
@@ -287,11 +288,19 @@ export class Bot {
     }
     if (finDeMuerte) {
       // Recién reaparecido: la reubicación ya dejó cápsula y modelo en
-      // la aparición, sin aplicar un paso extra de física o control.
+      // la aparición, sin aplicar un paso extra de física o control. Se
+      // olvida el cofre que perseguía antes de morir.
+      this.cerebro.olvidarObjetivoCofre();
       return;
     }
     const posicion = this.control.posicion;
-    this.cerebro.actualizar(paso, posicion.x, posicion.z, this.movimiento.orientacion);
+    this.cerebro.actualizar(
+      paso,
+      posicion.x,
+      posicion.z,
+      this.movimiento.orientacion,
+      cofres,
+    );
     // El bot esprinta cuando avanza y el esprint está disponible; la
     // espera entre activaciones depende de si lleva botas (5 o 3 s).
     if (this.cerebro.avanzar > 0 && this.esprint.disponible) {

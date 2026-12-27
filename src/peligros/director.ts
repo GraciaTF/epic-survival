@@ -13,13 +13,14 @@ import type { TipoPeligro } from './tipos';
  *   No se evita la repetición: un mismo peligro puede volver a salir.
  * - Temporizar la espera aleatoria entre fenómenos con una horquilla que
  *   se reduce con cada aparición:
- *     · 1.ª aparición: 10–15 s;
- *     · 2.ª aparición: 8–13 s;
- *     · 3.ª aparición: 6–11 s;
+ *     · 1.ª aparición: 14–18 s;
+ *     · 2.ª aparición: 12–16 s;
+ *     · 3.ª aparición: 10–14 s;
+ *     · 4.ª aparición: 8–12 s;
  *     · después sigue reduciéndose hasta el suelo configurado (2–5 s).
  * - Avisar con antelación antes de cada impacto. El primer aviso dura
- *   2 s y se reduce progresivamente en las repeticiones hasta un mínimo
- *   de 0,5 s (CONFIG.peligros).
+ *   4 s y se reduce 0,5 s por aparición hasta un mínimo de 0,5 s
+ *   (CONFIG.peligros).
  *
  * El director no conoce posiciones ni geometría: solo emite DOS eventos
  * por fenómeno, `aviso` al empezar el aviso previo e `impacto` al
@@ -46,13 +47,13 @@ export interface OpcionesDirectorPeligros {
   readonly aleatorio?: () => number;
   /** Tipos equiprobables; por defecto los tres del mínimo jugable. */
   readonly tipos?: readonly TipoPeligro[];
-  /** Duración del aviso de la primera aparición, en s (2). */
+  /** Duración del aviso de la primera aparición, en s (4). */
   readonly avisoInicial?: number;
   /** Duración mínima del aviso tras las repeticiones, en s (0,5). */
   readonly avisoMinimo?: number;
-  /** Reducción del aviso por aparición adicional, en s (0,3). */
+  /** Reducción del aviso por aparición adicional, en s (0,5). */
   readonly reduccionAviso?: number;
-  /** Horquilla de espera de la primera aparición, en s (10–15). */
+  /** Horquilla de espera de la primera aparición, en s (14–18). */
   readonly intervaloInicial?: HorquillaIntervalo;
   /** Reducción de ambos extremos por aparición, en s (2). */
   readonly reduccionIntervalo?: number;

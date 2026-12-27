@@ -647,6 +647,37 @@ def construir_rio(coleccion: bpy.types.Collection) -> bpy.types.Object:
         cara = bm.faces.new((a_izq, a_der, b_der, b_izq))
         cara.material_index = 0
 
+    # Cabecera: abanico semicircular de agua hacia atrás de la primera
+    # fila. `altura_terreno` excava la cuenca del río alrededor de toda la
+    # polilínea (extremos redondeados, semiancho 1,6 × ANCHO_RIO), pero la
+    # cinta empezaba en una fila recta y dejaba esa cuenca de cabecera sin
+    # agua visible ni detectable. El abanico comparte los vértices de la
+    # fila 0, tiene el mismo radio que la cinta y mira hacia -forward.
+    if filas:
+        a_izq, a_der, _, _ = filas[0]
+        x0, y0 = PUNTOS_RIO[0]
+        x1, y1 = PUNTOS_RIO[1]
+        dx = x1 - x0
+        dy = y1 - y0
+        largo = math.hypot(dx, dy) or 1.0
+        fx = dx / largo
+        fy = dy / largo
+        px = -fy
+        py = fx
+        z0 = nivel_rio(0.0)
+        centro = bm.verts.new((x0, y0, z0))
+        segmentos = 10
+        arco: list[bmesh.types.BMVert] = [a_izq]
+        for k in range(1, segmentos):
+            angulo = math.pi * k / segmentos
+            dir_x = px * math.cos(angulo) - fx * math.sin(angulo)
+            dir_y = py * math.cos(angulo) - fy * math.sin(angulo)
+            arco.append(bm.verts.new((x0 + dir_x * ancho, y0 + dir_y * ancho, z0)))
+        arco.append(a_der)
+        for k in range(len(arco) - 1):
+            cara = bm.faces.new((centro, arco[k], arco[k + 1]))
+            cara.material_index = 0
+
     return nuevo_objeto("agua_rio", bm, ["agua_rio"], coleccion)
 
 

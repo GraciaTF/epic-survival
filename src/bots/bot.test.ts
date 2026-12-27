@@ -429,6 +429,32 @@ describe('Bot: esprint y efecto de las botas de velocidad', () => {
   });
 });
 
+describe('Bot: persecución de un cofre disponible', () => {
+  it('se acerca al cofre recibido en actualizar y reduce la distancia', async () => {
+    const { bot, mundo } = await crearBot({ x: 0, y: 0, z: 0 });
+    const cofre = { id: 'casco', x: 3, z: 0 };
+    const distanciaInicial = Math.hypot(
+      bot.posicion.x - cofre.x,
+      bot.posicion.z - cofre.z,
+    );
+    expect(distanciaInicial).toBeCloseTo(3, 6);
+
+    let distanciaMinima = distanciaInicial;
+    for (let i = 0; i < 120; i++) {
+      bot.actualizar(PASO, [cofre]);
+      mundo.step();
+      distanciaMinima = Math.min(
+        distanciaMinima,
+        Math.hypot(bot.posicion.x - cofre.x, bot.posicion.z - cofre.z),
+      );
+    }
+
+    // Llega al radio de contacto (abre el cofre) y después se retira.
+    expect(distanciaMinima).toBeLessThan(distanciaInicial - 1);
+    expect(distanciaMinima).toBeLessThanOrEqual(CONFIG.cofres.radioContacto + 0.1);
+  });
+});
+
 describe('Bot: reinicio completo para una partida nueva', () => {
   it('reutiliza el bot y su única cápsula y vuelve al estado inicial sin restos de muerte ni esprint', async () => {
     const aparicion = { x: -2, y: 0, z: 1 };

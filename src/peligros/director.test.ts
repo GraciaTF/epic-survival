@@ -17,9 +17,9 @@ import type { TipoPeligro } from './tipos';
  * - los tres tipos del mínimo jugable (terremoto, tsunami y serpiente) se
  *   eligen con la misma probabilidad (franjas iguales de [0, 1)) y se
  *   permite que un mismo peligro se repita;
- * - el aviso previo de la primera aparición dura 2 s y decrece 0,3 s por
+ * - el aviso previo de la primera aparición dura 4 s y decrece 0,5 s por
  *   aparición hasta el mínimo de 0,5 s;
- * - las esperas van de 10–15 s a 8–13, 6–11 y así hasta el suelo 2–5 s;
+ * - las esperas van de 14–18 s a 12–16, 10–14, 8–12… y hasta el suelo 2–5 s;
  * - el director emite `aviso` al empezar el aviso e `impacto` al terminar,
  *   con el índice de aparición correcto, y `reiniciar()` lo devuelve al
  *   comienzo de una partida nueva;
@@ -115,30 +115,34 @@ describe('elegirTipoPeligro', () => {
 });
 
 describe('duración del aviso y horquillas de espera', () => {
-  it('el aviso empieza en 2 s, baja 0,3 s por aparición y tiene suelo 0,5 s', () => {
+  it('el aviso empieza en 4 s, baja 0,5 s por aparición y tiene suelo 0,5 s', () => {
     expect(duracionAvisoPeligro(0)).toBe(CONFIG.peligros.avisoInicial);
-    expect(duracionAvisoPeligro(0)).toBeCloseTo(2, 10);
-    expect(duracionAvisoPeligro(1)).toBeCloseTo(1.7, 10);
-    expect(duracionAvisoPeligro(2)).toBeCloseTo(1.4, 10);
-    expect(duracionAvisoPeligro(3)).toBeCloseTo(1.1, 10);
-    expect(duracionAvisoPeligro(4)).toBeCloseTo(0.8, 10);
-    expect(duracionAvisoPeligro(5)).toBeCloseTo(CONFIG.peligros.avisoMinimo, 10);
-    expect(duracionAvisoPeligro(5)).toBeCloseTo(0.5, 10);
+    expect(duracionAvisoPeligro(0)).toBeCloseTo(4, 10);
+    expect(duracionAvisoPeligro(1)).toBeCloseTo(3.5, 10);
+    expect(duracionAvisoPeligro(2)).toBeCloseTo(3, 10);
+    expect(duracionAvisoPeligro(3)).toBeCloseTo(2.5, 10);
+    expect(duracionAvisoPeligro(4)).toBeCloseTo(2, 10);
+    expect(duracionAvisoPeligro(5)).toBeCloseTo(1.5, 10);
+    expect(duracionAvisoPeligro(6)).toBeCloseTo(1, 10);
+    expect(duracionAvisoPeligro(7)).toBeCloseTo(CONFIG.peligros.avisoMinimo, 10);
+    expect(duracionAvisoPeligro(7)).toBeCloseTo(0.5, 10);
     expect(duracionAvisoPeligro(50)).toBe(0.5);
     // Índices negativos o fraccionarios se tratan como la primera aparición.
-    expect(duracionAvisoPeligro(-3)).toBe(2);
-    expect(duracionAvisoPeligro(2.9)).toBeCloseTo(1.4, 10);
+    expect(duracionAvisoPeligro(-3)).toBe(4);
+    expect(duracionAvisoPeligro(2.9)).toBeCloseTo(3, 10);
   });
 
-  it('las esperas van de 10–15 a 8–13, 6–11 y hasta el suelo 2–5', () => {
-    expect(horquillaIntervaloPeligro(0)).toEqual({ min: 10, max: 15 });
-    expect(horquillaIntervaloPeligro(1)).toEqual({ min: 8, max: 13 });
-    expect(horquillaIntervaloPeligro(2)).toEqual({ min: 6, max: 11 });
-    expect(horquillaIntervaloPeligro(3)).toEqual({ min: 4, max: 9 });
-    expect(horquillaIntervaloPeligro(4)).toEqual({ min: 2, max: 7 });
-    expect(horquillaIntervaloPeligro(5)).toEqual({ min: 2, max: 5 });
+  it('las esperas van de 14–18 a 12–16, 10–14, 8–12 y hasta el suelo 2–5', () => {
+    expect(horquillaIntervaloPeligro(0)).toEqual({ min: 14, max: 18 });
+    expect(horquillaIntervaloPeligro(1)).toEqual({ min: 12, max: 16 });
+    expect(horquillaIntervaloPeligro(2)).toEqual({ min: 10, max: 14 });
+    expect(horquillaIntervaloPeligro(3)).toEqual({ min: 8, max: 12 });
+    expect(horquillaIntervaloPeligro(4)).toEqual({ min: 6, max: 10 });
+    expect(horquillaIntervaloPeligro(5)).toEqual({ min: 4, max: 8 });
+    expect(horquillaIntervaloPeligro(6)).toEqual({ min: 2, max: 6 });
+    expect(horquillaIntervaloPeligro(7)).toEqual({ min: 2, max: 5 });
     expect(horquillaIntervaloPeligro(100)).toEqual({ min: 2, max: 5 });
-    expect(horquillaIntervaloPeligro(-1)).toEqual({ min: 10, max: 15 });
+    expect(horquillaIntervaloPeligro(-1)).toEqual({ min: 14, max: 18 });
   });
 
   it('acepta ajustes personalizados coherentes', () => {
@@ -181,32 +185,32 @@ describe('duración del aviso y horquillas de espera', () => {
 });
 
 describe('DirectorPeligros', () => {
-  it('emite aviso a los 12,5 s con azar 0,5 y dura 2 s; luego impacto y espera de 10,5 s', () => {
+  it('emite aviso a los 16 s con azar 0,5 y dura 4 s; luego impacto y espera de 14 s', () => {
     const director = new DirectorPeligros({ aleatorio: () => 0.5 });
 
     expect(director.estado).toBe('esperando');
-    expect(director.restante).toBeCloseTo(12.5, 10);
+    expect(director.restante).toBeCloseTo(16, 10);
     expect(director.peligroActual).toBeNull();
     expect(director.aparicionActual).toBeNull();
     expect(director.apariciones).toBe(0);
 
     // Antes de agotar la espera no hay evento.
-    expect(director.actualizar(12)).toEqual([]);
+    expect(director.actualizar(15.5)).toEqual([]);
     expect(director.restante).toBeCloseTo(0.5, 10);
     expect(director.estado).toBe('esperando');
 
     // Al agotarse la espera empieza el aviso de tsunami (franja central).
     expect(director.actualizar(0.5)).toEqual([
-      { tipo: 'aviso', peligro: 'tsunami', aparicion: 0, duracion: 2 },
+      { tipo: 'aviso', peligro: 'tsunami', aparicion: 0, duracion: 4 },
     ]);
     expect(director.estado).toBe('avisando');
     expect(director.peligroActual).toBe('tsunami');
     expect(director.aparicionActual).toBe(0);
     expect(director.apariciones).toBe(1);
-    expect(director.restante).toBe(2);
+    expect(director.restante).toBe(4);
 
-    // El aviso dura exactamente 2 s antes del impacto.
-    expect(director.actualizar(1.5)).toEqual([]);
+    // El aviso dura exactamente 4 s antes del impacto.
+    expect(director.actualizar(3.5)).toEqual([]);
     expect(director.actualizar(0.5)).toEqual([
       { tipo: 'impacto', peligro: 'tsunami', aparicion: 0 },
     ]);
@@ -214,10 +218,10 @@ describe('DirectorPeligros', () => {
     expect(director.peligroActual).toBeNull();
     expect(director.aparicionActual).toBeNull();
     expect(director.apariciones).toBe(1);
-    // La segunda espera usa la horquilla 8–13: con 0,5 son 10,5 s.
-    expect(director.restante).toBeCloseTo(10.5, 10);
+    // La segunda espera usa la horquilla 12–16: con 0,5 son 14 s.
+    expect(director.restante).toBeCloseTo(14, 10);
 
-    // La segunda aparición avisa durante 1,7 s.
+    // La segunda aparición avisa durante 3,5 s.
     const aviso2 = esperarEvento(director);
     expect(aviso2).toHaveLength(1);
     expect(aviso2[0]).toMatchObject({
@@ -225,22 +229,22 @@ describe('DirectorPeligros', () => {
       peligro: 'tsunami',
       aparicion: 1,
     });
-    expect(aviso2[0]?.tipo === 'aviso' ? aviso2[0].duracion : 0).toBeCloseTo(1.7, 10);
+    expect(aviso2[0]?.tipo === 'aviso' ? aviso2[0].duracion : 0).toBeCloseTo(3.5, 10);
   });
 
   it('permite repetir un mismo peligro y avisa con duración decreciente hasta 0,5 s', () => {
-    // Guion de azar: espera inicial (0,5 → 12,5 s) y, por cada aparición,
+    // Guion de azar: espera inicial (0,5 → 16 s) y, por cada aparición,
     // el tipo (siempre 0 → terremoto) seguido de la espera tras el impacto.
     const guion = crearGuion([
       0.5, // espera inicial
-      ...Array.from({ length: 7 }, () => [0, 0.5]).flat(),
+      ...Array.from({ length: 8 }, () => [0, 0.5]).flat(),
     ]);
     const director = new DirectorPeligros({ aleatorio: guion.aleatorio });
-    expect(director.restante).toBeCloseTo(12.5, 10);
+    expect(director.restante).toBeCloseTo(16, 10);
 
     const duraciones: number[] = [];
     const peligros: TipoPeligro[] = [];
-    for (let aparicion = 0; aparicion < 7; aparicion++) {
+    for (let aparicion = 0; aparicion < 8; aparicion++) {
       const aviso = esperarEvento(director);
       expect(aviso).toHaveLength(1);
       const evento = aviso[0];
@@ -260,15 +264,16 @@ describe('DirectorPeligros', () => {
     }
 
     // Un mismo peligro (terremoto) se repite sin restricción.
-    expect(peligros).toEqual(Array.from({ length: 7 }, () => 'terremoto'));
-    expect(duraciones[0]).toBeCloseTo(2, 10);
-    expect(duraciones[1]).toBeCloseTo(1.7, 10);
-    expect(duraciones[2]).toBeCloseTo(1.4, 10);
-    expect(duraciones[3]).toBeCloseTo(1.1, 10);
-    expect(duraciones[4]).toBeCloseTo(0.8, 10);
-    expect(duraciones[5]).toBeCloseTo(0.5, 10);
-    expect(duraciones[6]).toBeCloseTo(0.5, 10);
-    expect(director.apariciones).toBe(7);
+    expect(peligros).toEqual(Array.from({ length: 8 }, () => 'terremoto'));
+    expect(duraciones[0]).toBeCloseTo(4, 10);
+    expect(duraciones[1]).toBeCloseTo(3.5, 10);
+    expect(duraciones[2]).toBeCloseTo(3, 10);
+    expect(duraciones[3]).toBeCloseTo(2.5, 10);
+    expect(duraciones[4]).toBeCloseTo(2, 10);
+    expect(duraciones[5]).toBeCloseTo(1.5, 10);
+    expect(duraciones[6]).toBeCloseTo(1, 10);
+    expect(duraciones[7]).toBeCloseTo(0.5, 10);
+    expect(director.apariciones).toBe(8);
   });
 
   it('sortea los tres peligros con sus franjas y consume un valor por espera y uno por tipo', () => {
@@ -305,7 +310,7 @@ describe('DirectorPeligros', () => {
   it('reduce las esperas sorteadas con las apariciones hasta el suelo', () => {
     const director = new DirectorPeligros({ aleatorio: () => 0 });
     // Con azar 0 cada espera es el mínimo de su horquilla.
-    expect(director.restante).toBe(10);
+    expect(director.restante).toBe(14);
     for (let aparicion = 0; aparicion < 7; aparicion++) {
       const aviso = esperarEvento(director)[0];
       expect(aviso?.tipo).toBe('aviso');
@@ -316,7 +321,7 @@ describe('DirectorPeligros', () => {
     expect(director.restante).toBe(2);
 
     const maxDirector = new DirectorPeligros({ aleatorio: () => 1 });
-    expect(maxDirector.restante).toBe(15);
+    expect(maxDirector.restante).toBe(18);
     for (let aparicion = 0; aparicion < 7; aparicion++) {
       esperarEvento(maxDirector); // aviso
       esperarEvento(maxDirector); // impacto
@@ -326,7 +331,7 @@ describe('DirectorPeligros', () => {
 
   it('reinicia estado, aparición y espera inicial para una partida nueva', () => {
     const director = new DirectorPeligros({ aleatorio: () => 0.25 });
-    expect(director.restante).toBeCloseTo(11.25, 10);
+    expect(director.restante).toBeCloseTo(15, 10);
 
     expect(esperarEvento(director)[0]).toMatchObject({
       tipo: 'aviso',
@@ -345,14 +350,14 @@ describe('DirectorPeligros', () => {
     expect(director.apariciones).toBe(0);
     expect(director.peligroActual).toBeNull();
     expect(director.aparicionActual).toBeNull();
-    expect(director.restante).toBeCloseTo(11.25, 10);
+    expect(director.restante).toBeCloseTo(15, 10);
 
-    // La siguiente aparición vuelve a ser la primera, con aviso de 2 s.
+    // La siguiente aparición vuelve a ser la primera, con aviso de 4 s.
     expect(esperarEvento(director)[0]).toEqual({
       tipo: 'aviso',
       peligro: 'terremoto',
       aparicion: 0,
-      duracion: 2,
+      duracion: 4,
     });
   });
 
@@ -386,7 +391,7 @@ describe('DirectorPeligros', () => {
   it('con paso 0 no avanza ni emite eventos', () => {
     const director = new DirectorPeligros({ aleatorio: () => 0 });
     expect(director.actualizar(0)).toEqual([]);
-    expect(director.restante).toBe(10);
+    expect(director.restante).toBe(14);
   });
 
   it('rechaza opciones inválidas', () => {
